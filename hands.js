@@ -122,7 +122,8 @@ export function readHands(strokes, target) {
   if (hands[1] && distance(hands[0].from, hands[1].from) > .2*radius) return {unread:"hands"}
   const [long, short=long] = hands
   const fits = (minuteHand, hourHand) =>
-    difference(minuteHand.angle, target%60*6) <= 6.5 && difference(hourHand.angle, target%720*.5) <= 20
+    // a minute either side still counts (each minute is 6°, so 9° reads as at most one off)
+    difference(minuteHand.angle, target%60*6) < 9 && difference(hourHand.angle, target%720*.5) <= 20
   const alike = short.length > long.length*.8
   const usual = read(long, short), swapped = read(short, long)
   // A single line only counts when the time asked for has both hands on top of each

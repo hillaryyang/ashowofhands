@@ -47,6 +47,8 @@ function updateIcon(minute) {
 darkMode.addEventListener("change", () => { iconMinute = null; tick() })
 
 const pad = sketchpad(face, (strokes, canRestore = false, inStroke = false) => {
+  // Any change to the sketch (a new stroke, undo, clear) puts the name card away.
+  clock.classList.remove("signing")
   get("undo").disabled = inStroke || (!strokes.length && !canRestore)
   get("clear").disabled = inStroke || !strokes.length
   if (inStroke) {
@@ -83,11 +85,12 @@ function drawingNote(guess, strokes) {
 function updateFeedback(strokes) {
   const guess = readHands(strokes, savedMinute)
   get("save").disabled = !strokes.some(([xs]) => xs.length>=3)
+  clock.classList.toggle("sketched", !get("save").disabled)
   const override = !get("save").disabled && !guess.matches
   get("target").textContent = "draw " + label(savedMinute)
   face.setAttribute("aria-label","Draw a clock showing " + label(savedMinute))
   get("notice").textContent = drawingNote(guess, strokes)
-  get("save").textContent = override ? "send as " + time(savedMinute) + " anyway →" : "send it over →"
+  get("save").textContent = get("send").textContent = override ? "send as " + time(savedMinute) + " anyway →" : "send it over →"
 }
 
 // Hints live behind the ink and are never part of the submitted strokes.
@@ -167,7 +170,7 @@ function wake() {
 }
 
 // One short line under a visitor's own drawing.
-const mineLabel = item => !item.status ? "drawn by you"
+const mineLabel = item => !item.status ? "saved in this browser only"
   : item.status === "waiting for review" ? "pending review" // saved before the wording changed
   : item.status
 
@@ -193,18 +196,16 @@ function render() {
   face.setAttribute("aria-label","Replay sketch for "+label(selected))
   face.setAttribute("role","button")
   face.tabIndex = 0
+  // Who drew it goes on its own line above, when there's anyone to name.
+  const signed = [item.name, item.place].filter(Boolean).join(" · ").toLowerCase()
+  get("byline").textContent = ""
   if (item.mine) {
+    // Your own drawing: your name if you gave one, otherwise just you.
+    get("byline").textContent = item.name ? signed : "drawn by you!" + (signed && " · " + signed)
     get("origin").textContent = mineLabel(item)
   } else if (item.visitor) {
-    // A visitor's name and place, when they left them, sit above the date.
-    const by = [item.name, item.place].filter(Boolean).join(" · ").toLowerCase()
-    const made = "visitor drawing, " + dateFormat.format(new Date(item.date)).toLowerCase()
-    if (by) {
-      const who = document.createElement("span")
-      who.className = "by"
-      who.textContent = by
-      get("origin").replaceChildren(who, made)
-    } else get("origin").textContent = made
+    get("byline").textContent = signed
+    get("origin").textContent = "visitor drawing, " + dateFormat.format(new Date(item.date)).toLowerCase()
   } else {
     const country = item.country ? regions.of(item.country)+", " : ""
     get("origin").textContent = (country + dateFormat.format(new Date(item.date))).toLowerCase()
@@ -270,6 +271,7 @@ function beginDrawing(minute = selected) {
   get("tools").hidden = false
   get("stage").setAttribute("aria-label", "Drawing a clock")
   setGuide(0)
+  clock.classList.remove("signing")
   // Whoever drew here last is probably drawing again.
   try {
     const last = JSON.parse(localStorage.getItem("everyone:signature")) || {}
@@ -281,6 +283,7 @@ function beginDrawing(minute = selected) {
 }
 
 function closeDrawing(saved) {
+  clock.classList.remove("signing")
   drawing=false
   clock.classList.remove("drawing")
   get("cancel").hidden=true
@@ -288,11 +291,19 @@ function closeDrawing(saved) {
   visit(saved ? savedMinute : priorLive ? localMinute() : selected)
 }
 
+// Pressing send opens a small card asking for a name and location. The card's own
+// button does the sending.
 get("save").onclick=()=>{
+  clock.classList.add("signing")
+  get("byName").focus({preventScroll:true})
+}
+document.querySelector(".signature").onsubmit=event=>{
+  event.preventDefault()
+  if (get("save").disabled || !clock.classList.contains("signing")) return
   const minute=cycle(savedMinute)
   const by={name:get("byName").value.trim().slice(0,24), place:get("byPlace").value.trim().slice(0,40)}
   try { localStorage.setItem("everyone:signature",JSON.stringify(by)) } catch { /* fine without storage */ }
-  const item={mine:true,strokes:pad.finish(),status:"sending…"}
+  const item={mine:true,strokes:pad.finish(),status:"sending…",...by}
   collection[minute]=item
   const persist=()=>{
     try { localStorage.setItem(storageKey(minute),JSON.stringify(item)); return true } catch { return false }

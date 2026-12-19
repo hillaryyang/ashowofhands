@@ -106,14 +106,14 @@ html, html body:has(#clock) {
 #credit {
   --caption: clamp(13px,1.8svh,16px);
   display: flex;
-  justify-content: center;
-  align-items: baseline;
-  align-content: flex-start;
+  flex-direction: column;
+  align-items: center;
   min-height: calc(var(--caption) * 2.9);
   font-size: var(--caption);
 }
 #origin, #dial { color: #6a6a6a; font-size: clamp(13px,1.8svh,16px); }
-#origin .by { display: block; color: #151515; }
+#credit .line { display: flex; justify-content: center; align-items: baseline; }
+#byline { color: #151515; }
 #clock #redraw { min-height: 0; padding: 0; color: #6a6a6a; }
 #clock #redraw::before { content: "·"; display: inline-block; margin: 0 .7ch; color: #6a6a6a; }
 /* Your own drawing keeps the corner marks it was drawn in until it's approved. */
@@ -251,7 +251,7 @@ html, html body:has(#clock) {
   user-select: none;
 }
 #tools {
-  width: 268px;
+  width: clamp(268px, 30vw, 336px);
   display: flex;
   flex-direction: column;
   gap: 24px;
@@ -274,12 +274,34 @@ html, html body:has(#clock) {
   background: white;
 }
 .note:empty { display: none; }
-.signature { display: flex; flex-direction: column; gap: 2px; margin-bottom: 16px; }
+/* Pressing send swaps the button for a small card: name, location, and the real send
+   button. The card's room is always there, so nothing moves when it opens or closes. */
+.sendarea { display: grid; }
+.sendarea > * { grid-area: 1 / 1; }
+#clock #save { justify-self: start; align-self: start; }
+#clock.signing #save { visibility: hidden; }
+.signature {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 1.6ch;
+  row-gap: 6px;
+  align-items: baseline;
+  padding: 11px 14px 4px;
+  border: 1.5px solid #151515;
+  box-shadow: 3px 3px 0 #151515;
+  background: white;
+  visibility: hidden;
+}
+#clock.signing .signature { visibility: visible; }
+.signature p { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .8ch; color: #6a6a6a; }
+.signature small { font-size: 13px; }
+#clock #send { grid-column: 1 / -1; justify-self: end; color: #2143ab; }
 #clock .signature input {
   width: 100%;
-  padding: 5px 0 4px;
+  min-width: 0;
+  padding: 6px 0 4px;
   border: 0;
-  border-bottom: 1px solid #c4c4c4;
+  border-bottom: 1px solid #9a9a9a;
   border-radius: 0;
   background: transparent;
   color: #151515;
@@ -287,8 +309,27 @@ html, html body:has(#clock) {
   outline: none;
 }
 #clock .signature input:focus { border-bottom-color: #151515; }
-#clock .signature input::placeholder { color: #9a9a9a; opacity: 1; }
-.why { color: #6a6a6a; font-size: clamp(13px,1.8svh,16px); margin-top: 2px; }
+#clock .signature input::placeholder { color: #b4b4b4; opacity: 1; }
+/* Hovering "draw" finishes the sentence, on the same line and at the same size. */
+#clock #drawRandom { position: relative; }
+#drawRandom .more { display: none; }
+@media (hover: hover) and (min-width: 700px) {
+  #drawRandom .more {
+    display: flex;
+    align-items: center;
+    position: absolute;
+    left: 100%;
+    top: 0;
+    bottom: 0;
+    padding-left: .6ch;
+    white-space: nowrap;
+    color: #9a9a9a;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .06s linear;
+  }
+  #drawRandom:enabled:hover .more { opacity: 1; }
+}
 #loading { font-size: 14px; }
 
 dialog#info {
@@ -362,13 +403,18 @@ dialog#info {
 }
 
 @media (max-width: 759px) and (min-height: 491px), (max-width: 519px) {
+  /* Phones: one column. The prompt, the canvas, the tools, the note, and then, once
+     there's something drawn, the name fields and the send button. */
   #clock.drawing { grid-template-rows: 44px 1fr; }
-  #clock.drawing #stage { flex-direction: column; gap: 12px; text-align: center; }
-  .drawing #paper { width: clamp(150px, calc(100svh - 362px), 88vw); }
+  #clock.drawing #stage { flex-direction: column; gap: 10px; text-align: center; }
+  .drawing #paper { width: clamp(150px, calc(100svh - 404px), 92vw); }
   #tools { display: contents; }
   .prompt { order: -1; }
-  .buttons, .feedback { width: min(320px, 92vw); }
+  .buttons, .feedback { width: min(358px, 92vw); }
   .buttons { justify-content: center; }
+  .noteroom { justify-content: center; min-height: 82px; margin-bottom: 6px; }
+  .note { text-align: left; }
+  #clock:not(.sketched) #save { visibility: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {

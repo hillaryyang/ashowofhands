@@ -5,7 +5,7 @@
 <link rel="preload" href="./courier.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="./clock.css">
 <main id="clock">
-  <button id="drawRandom" class="quiet" aria-label="Draw a random missing minute" title="draw a minute nobody has drawn yet" disabled>draw</button>
+  <button id="drawRandom" class="quiet" aria-label="Draw a random missing minute" disabled>draw<span class="more" aria-hidden="true">a minute nobody’s drawn yet</span></button>
   <button id="cancel" aria-keyshortcuts="Escape" hidden>back</button>
   <button id="about" class="quiet" aria-haspopup="dialog">about</button>
 
@@ -21,8 +21,8 @@
     <div id="caption" hidden>
       <time id="shown"><span id="hm"></span><span id="seconds" aria-hidden="true"></span><span id="period"></span></time>
       <div id="credit" hidden>
-        <div id="origin"></div>
-        <button id="redraw" hidden>redraw</button>
+        <div id="byline"></div>
+        <div class="line"><span id="origin"></span><button id="redraw" hidden>redraw</button></div>
       </div>
       <div id="blank" hidden>
         <div class="invitation">
@@ -34,7 +34,6 @@
     <div id="tools" hidden>
       <div class="prompt">
         <div id="target" tabindex="-1"></div>
-        <div class="why">a minute nobody’s drawn yet</div>
       </div>
       <div class="buttons">
         <button id="undo" disabled>undo</button><span aria-hidden="true">·</span>
@@ -43,11 +42,17 @@
       </div>
       <div class="feedback">
         <div class="noteroom"><p id="notice" class="note" aria-live="polite"></p></div>
-        <div class="signature">
-          <input id="byName" maxlength="24" autocomplete="given-name" autocapitalize="words" placeholder="first name (optional)" aria-label="First name, optional">
-          <input id="byPlace" maxlength="40" autocapitalize="words" placeholder="where you are (optional)" aria-label="Where you are, optional">
+        <div class="sendarea">
+          <button id="save" disabled>send it over →</button>
+          <form class="signature" novalidate>
+            <p><span>a little more info</span> <small>(both optional)</small></p>
+            <label for="byName">name</label>
+            <input id="byName" maxlength="24" autocomplete="given-name" autocapitalize="words" placeholder="Hillary">
+            <label for="byPlace">location</label>
+            <input id="byPlace" maxlength="40" autocapitalize="words" placeholder="Stanford, CA">
+            <button id="send">send it over →</button>
+          </form>
         </div>
-        <button id="save" disabled>send it over →</button>
       </div>
     </div>
     <p id="loading" role="status"></p>
