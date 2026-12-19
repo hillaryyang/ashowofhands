@@ -22,6 +22,27 @@ export function paint(canvas, strokes, until = Infinity, weight, ink = "#211f1b"
   ctx.lineJoin = ctx.lineCap = "round"
   ctx.strokeStyle = ink
   ctx.lineWidth = size * (weight ?? (size < 300 ? .031 : .013)) / scale
+  drawStrokes(ctx, strokes, until)
+  ctx.restore()
+}
+
+// Re-times a sketch drawn on the pad so the pen moves at one steady speed, with only a beat
+// between strokes. Visitors take their time; on the clock their sketches should play back
+// as briskly as the Quick, Draw! ones.
+export function evenly(strokes, pace = 1.3, beat = 90) {
+  let at = 0
+  return strokes.map(([xs, ys]) => {
+    const times = [Math.round(at)]
+    for (let i = 1; i < xs.length; i++) {
+      at += Math.hypot(xs[i]-xs[i-1], ys[i]-ys[i-1]) * pace
+      times.push(Math.round(at))
+    }
+    at += beat
+    return [xs, ys, times]
+  })
+}
+
+function drawStrokes(ctx, strokes, until = Infinity) {
   for (const [xs, ys, times] of strokes) {
     if (times[0] > until) break
     ctx.beginPath()
@@ -37,7 +58,6 @@ export function paint(canvas, strokes, until = Infinity, weight, ink = "#211f1b"
     }
     ctx.stroke()
   }
-  ctx.restore()
 }
 
 export function sketchpad(canvas, onChange) {
@@ -46,6 +66,8 @@ export function sketchpad(canvas, onChange) {
   let pointer = null
   let start = 0
   let active = false
+  let animation
+  let cleared
 
   function trace(event) {
     const box = canvas.getBoundingClientRect()
@@ -63,21 +85,19 @@ export function sketchpad(canvas, onChange) {
     ts.push(Math.round(performance.now()-start))
   }
 
-  function redraw() {
+  function redraw(until) {
+    cancelAnimationFrame(animation)
     context.clearRect(0,0,canvas.width,canvas.height)
-    for (const [xs,ys] of strokes) {
-      context.beginPath()
-      context.moveTo(xs[0],ys[0])
-      if (xs.length === 1) context.lineTo(xs[0]+.01,ys[0])
-      for (let i=1; i<xs.length; i++) context.lineTo(xs[i],ys[i])
-      context.stroke()
-    }
-    onChange(strokes)
+    drawStrokes(context, strokes, until)
+    if (until === undefined) onChange(strokes, !!cleared)
   }
 
   canvas.addEventListener("pointerdown", e => {
     if (!active || pointer !== null || e.button !== 0) return
     e.preventDefault()
+    redraw(Infinity)
+    cleared = null
+    onChange(strokes, false, true)
     pointer = e.pointerId
     canvas.setPointerCapture(pointer)
     if (!strokes.length) start = performance.now()
@@ -93,12 +113,13 @@ export function sketchpad(canvas, onChange) {
   canvas.addEventListener("lostpointercapture", e => {
     if (e.pointerId !== pointer) return
     pointer = null
-    onChange(strokes)
+    redraw()
   })
 
   return {
     begin() {
       strokes = []
+      cleared = null
       active = true
       context.strokeStyle = "#211f1b"
       context.lineCap = context.lineJoin = "round"
@@ -107,11 +128,37 @@ export function sketchpad(canvas, onChange) {
     },
     undo() {
       if (pointer === null) {
-        strokes.pop()
+        if (cleared) {
+          strokes = cleared
+          cleared = null
+          start = performance.now() - strokes.at(-1)[2].at(-1)
+        } else strokes.pop()
         redraw()
       }
     },
+    clear() {
+      if (pointer !== null || !strokes.length) return
+      cleared = strokes
+      strokes = []
+      redraw()
+    },
+    replay() {
+      if (pointer !== null || !strokes.length) return
+      const end = strokes.at(-1)[2].at(-1)
+      const duration = Math.min(2800, Math.max(600, end * .6))
+      const began = performance.now()
+      function step(now) {
+        const progress = Math.max(0, (now - began) / duration)
+        if (progress >= 1) return redraw()
+        redraw(end * progress)
+        animation = requestAnimationFrame(step)
+      }
+      cancelAnimationFrame(animation)
+      animation = requestAnimationFrame(step)
+    },
     finish() {
+      cancelAnimationFrame(animation)
+      cleared = null
       active = false
       pointer = null
       return strokes

@@ -1,4 +1,6 @@
-import {paint, sketchpad} from "./ink.js"
+import {paint, sketchpad, evenly} from "./ink.js"
+import {submit, approvedHour} from "./queue.js"
+import {readHands} from "./hands.js"
 
 const get = id => document.getElementById(id)
 const clock = get("clock")
@@ -44,16 +46,100 @@ function updateIcon(minute) {
 }
 darkMode.addEventListener("change", () => { iconMinute = null; tick() })
 
-const pad = sketchpad(face, strokes => {
-  get("undo").disabled = !strokes.length
-  get("save").disabled = !strokes.some(([xs]) => xs.length>=3)
+const pad = sketchpad(face, (strokes, canRestore = false, inStroke = false) => {
+  get("undo").disabled = inStroke || (!strokes.length && !canRestore)
+  get("clear").disabled = inStroke || !strokes.length
+  if (inStroke) {
+    get("save").disabled = true
+    return
+  }
+  updateFeedback(strokes)
 })
 
+// One short note about the sketch. Each kind of miss has a couple of lines, and which one
+// shows depends on the time read, so it holds still until the drawing changes.
+function drawingNote(guess, strokes) {
+  if (!strokes.length) return ""
+  if (guess.unread === "face") return "i’ll need a circle around that."
+  if (guess.unread) return strokes.length < 3
+    ? "i can’t quite make out both hands yet."
+    : "i’m going to need a second opinion on this one."
+  const delta = cycle(guess.minute - savedMinute + 360) - 360
+  const off = Math.abs(delta)
+  const read = time(guess.minute)
+  const pick = (...lines) => lines[guess.minute % lines.length]
+  if (!off) return read + " on the dot! you free twice a day?"
+  if (guess.matches) return "close enough to " + time(savedMinute) + ". see you in 12 hours?"
+  if (off <= 10) {
+    const unit = off === 1 ? "minute" : "minutes"
+    return delta < 0
+      ? pick("this looks like " + read + ". a little early!", "i’m getting " + read + ". give it " + off + " " + unit + ".")
+      : pick("this looks like " + read + ". a little late!", read + "? running a little late today.")
+  }
+  return pick("even a stopped clock is right twice a day. yours is right at " + read + ".",
+              "a perfectly good " + read + ", unfortunately.")
+}
+
+function updateFeedback(strokes) {
+  const guess = readHands(strokes, savedMinute)
+  get("save").disabled = !strokes.some(([xs]) => xs.length>=3)
+  const override = !get("save").disabled && !guess.matches
+  get("target").textContent = "draw " + label(savedMinute)
+  face.setAttribute("aria-label","Draw a clock showing " + label(savedMinute))
+  get("notice").textContent = drawingNote(guess, strokes)
+  get("save").textContent = override ? "send as " + time(savedMinute) + " anyway →" : "send it over →"
+}
+
+// Hints live behind the ink and are never part of the submitted strokes.
+// The numerals are ordinary text in the site's own typeface, set like the captions.
+const dial = get("dial")
+for (let hour=1; hour<=12; hour++) {
+  const angle = hour*Math.PI/6
+  const tick = document.createElement("i")
+  tick.style.transform = "rotate("+(hour*30+180)+"deg)"
+  const numeral = document.createElement("span")
+  numeral.style.left = 50+46.6*Math.sin(angle)+"%"
+  numeral.style.top = 50-46.6*Math.cos(angle)+"%"
+  numeral.textContent = hour
+  dial.append(tick,numeral)
+}
+function setGuide(level) {
+  get("paper").dataset.guide = level
+  get("hint").textContent = ["show circle","show numbers","hide hints"][level]
+}
+get("hint").onclick = () => setGuide((Number(get("paper").dataset.guide)+1)%3)
+
+// Minutes nobody in Google's data drew can show approved visitor drawings, loaded an hour
+// at a time. When a minute has several, each visit to it picks one at random.
+const approved = {}
+const pendingHours = {}
+function loadHour(hour) {
+  if (approved[hour]) return Promise.resolve(approved[hour])
+  return pendingHours[hour] ??= approvedHour(hour).then(minutes => {
+    approved[hour] = minutes
+    const current = cycle(selected)
+    if (!collection[current] && minutes[current]?.length) render()
+    return minutes
+  }).finally(() => { delete pendingHours[hour] })
+}
+let shownItem
+function itemFor(minute) {
+  const m = cycle(minute)
+  if (collection[m]) return collection[m]
+  const hour = Math.floor(m / 60)
+  if (!approved[hour]) loadHour(hour).catch(() => {})
+  const choices = approved[hour]?.[m]
+  return choices?.length ? choices[Math.floor(Math.random() * choices.length)] : undefined
+}
+
+const steady = new WeakMap()
 function replay() {
-  const item = collection?.[cycle(selected)]
+  const item = shownItem
   if (!item || drawing) return
   cancelAnimationFrame(frame)
-  const strokes = item.strokes
+  // Sketches made here play back at an even pace, however slowly they were drawn.
+  if ((item.mine || item.visitor) && !steady.has(item)) steady.set(item, evenly(item.strokes))
+  const strokes = steady.get(item) ?? item.strokes
   if (fast || matchMedia("(prefers-reduced-motion: reduce)").matches) {
     paint(face,strokes)
     return
@@ -80,28 +166,45 @@ function wake() {
   }
 }
 
+// One short line under a visitor's own drawing.
+const mineLabel = item => !item.status ? "drawn by you"
+  : item.status === "waiting for review" ? "pending review" // saved before the wording changed
+  : item.status
+
 function render() {
   if (!collection || drawing) return
   cancelAnimationFrame(frame)
-  const item = collection[cycle(selected)]
+  const item = shownItem = itemFor(selected)
   get("loading").hidden = true
   get("browse").hidden = false
   get("blank").hidden = !!item
+  clock.classList.toggle("empty", !item)
+  get("caption").hidden = false
+  get("hm").textContent = time(selected)
+  get("period").textContent = " " + period(selected)
+  showSeconds()
   face.hidden = !item
   get("credit").hidden = !item
   get("redraw").hidden = !item?.mine
+  clock.classList.toggle("mine", !!item?.mine)
   get("stage").setAttribute("aria-label",label(selected))
-  if (!item) {
-    get("digital").textContent = label(selected)
-    return
-  }
+  if (!item) return
 
   face.setAttribute("aria-label","Replay sketch for "+label(selected))
   face.setAttribute("role","button")
   face.tabIndex = 0
-  get("shown").textContent = label(selected)
   if (item.mine) {
-    get("origin").textContent = "drawn by you"
+    get("origin").textContent = mineLabel(item)
+  } else if (item.visitor) {
+    // A visitor's name and place, when they left them, sit above the date.
+    const by = [item.name, item.place].filter(Boolean).join(" · ").toLowerCase()
+    const made = "visitor drawing, " + dateFormat.format(new Date(item.date)).toLowerCase()
+    if (by) {
+      const who = document.createElement("span")
+      who.className = "by"
+      who.textContent = by
+      get("origin").replaceChildren(who, made)
+    } else get("origin").textContent = made
   } else {
     const country = item.country ? regions.of(item.country)+", " : ""
     get("origin").textContent = (country + dateFormat.format(new Date(item.date))).toLowerCase()
@@ -119,6 +222,7 @@ function updateLiveState(now) {
   live = selected === now
   if (live && fast) stopFast()
   get("back").hidden = live
+  showSeconds()
   wake()
 }
 
@@ -135,10 +239,12 @@ function randomDrawing() {
   visit(selected - cycle(selected) + minute)
 }
 
-function startFast() {
+const hasDrawing = minute => !!(collection[cycle(minute)] || approved[Math.floor(cycle(minute)/60)]?.[cycle(minute)]?.length)
+function startFast(direction = 1) {
   if (!collection || fast || drawing || info.open) return
   function advance() {
-    do { selected = dayMinute(selected + 1) } while (!collection[cycle(selected)])
+    let steps = 0
+    do { selected = dayMinute(selected + direction) } while (!hasDrawing(selected) && ++steps < 720)
     updateLiveState(localMinute())
     render()
   }
@@ -146,70 +252,125 @@ function startFast() {
   advance()
 }
 
-function beginDrawing() {
+function beginDrawing(minute = selected) {
   stopFast()
   priorLive = live
   live = false
   drawing = true
-  savedMinute = selected
+  savedMinute = minute
   cancelAnimationFrame(frame)
   wake()
   clock.classList.add("drawing")
   face.hidden = false
   face.removeAttribute("role")
   face.removeAttribute("tabindex")
-  face.setAttribute("aria-label","Draw a clock showing "+label(savedMinute))
-  for (const id of ["blank","credit","browse"]) get(id).hidden = true
-  get("target").textContent = "draw "+label(savedMinute)
-  get("target").hidden = false
+  for (const id of ["caption","browse"]) get(id).hidden = true
+  clock.classList.remove("empty")
+  get("cancel").hidden = false
   get("tools").hidden = false
+  get("stage").setAttribute("aria-label", "Drawing a clock")
+  setGuide(0)
+  // Whoever drew here last is probably drawing again.
+  try {
+    const last = JSON.parse(localStorage.getItem("everyone:signature")) || {}
+    get("byName").value = last.name || ""
+    get("byPlace").value = last.place || ""
+  } catch { /* fine without storage */ }
   pad.begin()
+  get("target").focus({preventScroll:true})
 }
 
 function closeDrawing(saved) {
   drawing=false
   clock.classList.remove("drawing")
-  get("target").hidden=true
+  get("cancel").hidden=true
   get("tools").hidden=true
-  visit(saved || !priorLive ? savedMinute : localMinute())
+  visit(saved ? savedMinute : priorLive ? localMinute() : selected)
 }
 
 get("save").onclick=()=>{
-  const item={mine:true,strokes:pad.finish()}
-  collection[cycle(savedMinute)]=item
-  let persisted=true
-  try {
-    localStorage.setItem(storageKey(savedMinute),JSON.stringify(item))
-  } catch {
-    persisted=false
+  const minute=cycle(savedMinute)
+  const by={name:get("byName").value.trim().slice(0,24), place:get("byPlace").value.trim().slice(0,40)}
+  try { localStorage.setItem("everyone:signature",JSON.stringify(by)) } catch { /* fine without storage */ }
+  const item={mine:true,strokes:pad.finish(),status:"sending…"}
+  collection[minute]=item
+  const persist=()=>{
+    try { localStorage.setItem(storageKey(minute),JSON.stringify(item)); return true } catch { return false }
   }
+  const persisted=persist()
   closeDrawing(true)
-  iconMinute = null
-  tick()
   if (!persisted) get("origin").textContent="Storage full or unavailable. Saved for this visit only."
+  submit(minute,item.strokes,by).then(
+    ()=>{ item.status="pending review" },
+    ()=>{ item.status="couldn’t send. saved in this browser only" },
+  ).finally(()=>{
+    persist()
+    if (collection[cycle(selected)]===item && !drawing) get("origin").textContent=mineLabel(item)
+  })
 }
 get("cancel").onclick=()=>{pad.finish(); closeDrawing(false)}
 get("undo").onclick=pad.undo
-get("draw").onclick=get("redraw").onclick=beginDrawing
+get("clear").onclick=pad.clear
+get("draw").onclick=get("redraw").onclick=()=>beginDrawing()
 get("back").onclick = () => visit(localMinute())
-get("prev").onclick = () => visit(selected - 1)
+function holdable(button, direction) {
+  let timer, held = false
+  const release = () => {
+    clearTimeout(timer)
+    if (held && fast) stopFast()
+  }
+  button.addEventListener("pointerdown", e => {
+    if (e.button !== 0) return
+    held = false
+    timer = setTimeout(() => { held = true; startFast(direction) }, 380)
+  })
+  for (const type of ["pointerup","pointerleave","pointercancel"]) button.addEventListener(type, release)
+  button.addEventListener("contextmenu", e => e.preventDefault())
+  button.onclick = () => {
+    if (held) { held = false; return }
+    visit(selected + direction)
+  }
+}
+holdable(get("prev"), -1)
+holdable(get("next"), 1)
 get("random").onclick = randomDrawing
-get("next").onclick = () => visit(selected + 1)
 face.onclick = () => {
   if (drawing) return
   if (fast) stopFast()
   replay()
 }
-// "fill in the rest" closes about and lands on a random minute nobody has drawn yet.
-get("commission").onclick = () => {
+// Check the chosen hour before offering a gap. A visitor may have filled it.
+async function pickGap(button) {
+  if (!collection || drawing || button.disabled) return
+  stopFast()
+  const start = selected
+  const fromAbout = button === get("commission")
   const gaps = []
-  for (let minute = 0; minute < 720; minute++) if (!collection[minute]) gaps.push(minute)
-  if (!gaps.length) return
-  info.close()
-  const halfDay = localMinute() >= 720 ? 720 : 0
-  visit(halfDay + gaps[Math.floor(Math.random() * gaps.length)])
-  get("draw").focus({preventScroll:true})
+  for (let m = 0; m < 720; m++) if (!hasDrawing(m)) gaps.push(m)
+  button.disabled = true
+  try {
+    while (gaps.length) {
+      const [m] = gaps.splice(Math.floor(Math.random() * gaps.length), 1)
+      if (hasDrawing(m)) continue
+      // Keep sketching available offline, as with the inline invitation.
+      await loadHour(Math.floor(m / 60)).catch(() => {})
+      if (drawing || fast || selected !== start || info.open !== fromAbout) return
+      if (hasDrawing(m)) continue
+      const minute = (localMinute() >= 720 ? 720 : 0) + m
+      if (fromAbout) {
+        info.close()
+        visit(minute)
+        get("draw").focus({preventScroll:true})
+      } else beginDrawing(minute)
+      return
+    }
+    get("drawRandom").hidden = true
+    get("commission").title = "Every minute has a drawing!"
+  } finally {
+    button.disabled = false
+  }
 }
+get("drawRandom").onclick = get("commission").onclick = event => pickGap(event.currentTarget)
 const examples = info.querySelectorAll("[data-minute], #commission")
 get("about").onclick = () => {
   if (fast) stopFast()
@@ -328,7 +489,8 @@ for (const event of ["pointermove","pointerdown","focusin"]) {
 }
 window.addEventListener("keydown",event => {
   wake()
-  if (drawing && (event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+  const typing = event.target instanceof HTMLInputElement
+  if (drawing && !typing && (event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
     event.preventDefault()
     pad.undo()
     return
@@ -344,16 +506,24 @@ window.addEventListener("keydown",event => {
     event.preventDefault()
     if (!event.repeat) startFast()
   }
-  if (event.key==="ArrowRight") get("next").click()
-  if (event.key==="ArrowLeft") get("prev").click()
+  if (event.key==="ArrowRight" || event.key==="ArrowLeft") {
+    const direction = event.key==="ArrowRight" ? 1 : -1
+    if (!event.repeat) visit(selected + direction)
+    else if (!fast) startFast(direction)
+  }
   if (event.key==="Escape") visit(localMinute())
 })
 window.addEventListener("keyup",event => {
-  if (event.code==="Space" && fast) stopFast()
+  if ((event.code==="Space" || event.key==="ArrowRight" || event.key==="ArrowLeft") && fast) stopFast()
 })
 window.addEventListener("blur",() => { if (fast) stopFast() })
 
+function showSeconds() {
+  get("seconds").textContent = live && !drawing ? ":" + String(new Date().getSeconds()).padStart(2,"0") : ""
+}
+
 function tick() {
+  showSeconds()
   if (!collection) return
   const minute = localMinute()
   updateIcon(minute)
@@ -368,6 +538,14 @@ function tick() {
 document.addEventListener("visibilitychange",tick)
 setInterval(tick,500)
 
+function openDrawLink() {
+  if (location.hash !== "#draw" || !collection) return
+  history.replaceState(null, "", location.pathname + location.search)
+  if (info.open) info.close()
+  if (!drawing) get("drawRandom").click()
+}
+window.addEventListener("hashchange",openDrawLink)
+
 async function load() {
   const response=await fetch("./minutes.json")
   if (!response.ok) throw new Error("Sketch collection unavailable")
@@ -381,7 +559,9 @@ async function load() {
   }
   visit(localMinute())
   updateIcon(localMinute())
+  get("drawRandom").disabled = false
   for (const example of examples) example.disabled = false
+  openDrawLink()
 }
 load().catch(()=>{
   get("loading").textContent="The sketches couldn’t load. Reload to try again."

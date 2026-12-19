@@ -54,7 +54,7 @@ html, html body:has(#clock) {
 #clock button:enabled:hover, #info button:hover, #info a:hover { color: #1e43b1; }
 #clock :focus-visible, #info :focus-visible { outline: 1px dotted #222; outline-offset: 2px; }
 #clock #face:focus { outline: none; }
-#face:focus-visible + #credit #shown {
+#paper:has(#face:focus-visible) + #caption #shown {
   text-decoration: underline dotted #2143ab;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
@@ -62,13 +62,15 @@ html, html body:has(#clock) {
 #clock .quiet { transition: opacity .4s ease; }
 #clock.idle .quiet { opacity: 0; pointer-events: none; }
 #clock .quiet:focus-visible, #clock .quiet:has(:focus-visible) { opacity: 1; pointer-events: auto; }
-#clock #about {
-  grid-row: 1;
+#clock :is(#drawRandom, #cancel, #about) {
+  grid-area: 1 / 1;
   align-self: start;
-  justify-self: end;
   font-size: 15px;
-  margin-right: clamp(4px,2.2vw,32px);
+  margin-inline: clamp(4px,2.2vw,32px);
 }
+#clock :is(#drawRandom, #cancel) { justify-self: start; }
+#clock #about { justify-self: end; }
+#clock.drawing #drawRandom { display: none; }
 
 #stage {
   grid-row: 2;
@@ -81,19 +83,50 @@ html, html body:has(#clock) {
 
 #face {
   display: block;
-  width: min(86vw, 66svh, calc(100svh - 198px), 630px);
+  width: min(86vw, 66svh, calc(100svh - 298px), 630px);
   min-width: 140px;
   height: auto;
   aspect-ratio: 1;
   cursor: pointer;
 }
 
-#clock #credit { margin-top: clamp(12px,2.5svh,30px); position: relative; }
-#shown { display: block; font-size: clamp(22px,3.3svh,29px); letter-spacing: -.055em; }
-#origin { color: #6a6a6a; font-size: clamp(13px,1.8svh,16px); }
-#clock #redraw { font-size: 14px; min-height: 32px; }
-#blank { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-#digital { font-size: clamp(42px,15vw,min(16svh,118px)); letter-spacing: -.085em; line-height: 1.1; }
+/* Under the drawing: the time, then one line about the drawing. */
+#caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: clamp(12px,2.5svh,30px);
+}
+#shown { font-size: clamp(22px,3.3svh,29px); letter-spacing: -.055em; line-height: 1.2; white-space: nowrap; }
+#seconds { color: #b5b5b5; }
+#clock.empty #caption { margin-top: 0; }
+#clock.empty #shown { font-size: clamp(38px,14vw,min(16svh,118px)); letter-spacing: -.085em; line-height: 1.1; }
+/* The line about the drawing always has room for two rows (a visitor's name, then the
+   date), so the drawing sits in the same place whichever kind is showing. */
+#credit {
+  --caption: clamp(13px,1.8svh,16px);
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  align-content: flex-start;
+  min-height: calc(var(--caption) * 2.9);
+  font-size: var(--caption);
+}
+#origin, #dial { color: #6a6a6a; font-size: clamp(13px,1.8svh,16px); }
+#origin .by { display: block; color: #151515; }
+#clock #redraw { min-height: 0; padding: 0; color: #6a6a6a; }
+#clock #redraw::before { content: "·"; display: inline-block; margin: 0 .7ch; color: #6a6a6a; }
+/* Your own drawing keeps the corner marks it was drawn in until it's approved. */
+#clock.mine:not(.drawing) #paper { display: block; position: relative; }
+#clock.mine:not(.drawing) #guides {
+  display: block;
+  position: absolute;
+  inset: -14px;
+  width: calc(100% + 28px);
+  height: calc(100% + 28px);
+  pointer-events: none;
+}
+#blank { margin-top: 10px; }
 .invitation {
   display: flex;
   align-items: center;
@@ -112,36 +145,150 @@ html, html body:has(#clock) {
   font-size: 16px;
 }
 #browse nav {
-  display: flex;
+  display: grid;
+  grid-template-columns: 44px auto 44px;
+  grid-template-rows: 44px 34px;
+  justify-items: center;
   align-items: center;
-  gap: 8px;
+  column-gap: 8px;
 }
+#browse .actions { display: contents; }
+#browse .separator, #browse .hint { display: none; }
 #clock #browse .step {
   min-width: 44px;
   font: 22px/1 monospace;
   text-decoration: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transition: transform .12s ease;
 }
-#clock #random { position: relative; top: 1px; }
+#clock #browse .step:focus-visible {
+  outline-color: transparent;
+  text-decoration: underline 1px;
+  text-underline-offset: 2px;
+}
+/* Center the lowercase letters on the arrow shafts. */
+#clock #random { position: relative; top: 1.5px; }
 #prev:active { transform: translateX(-3px); }
 #next:active { transform: translateX(3px); }
 #clock #back {
+  grid-area: 2 / 1 / 3 / -1;
   min-height: 34px;
   font-size: 14px;
-  color: #2143ab;
+}
+@media (hover: hover) and (min-width: 700px) {
+  /* Reserve the same width between the arrows with or without “now”. */
+  #browse nav {
+    grid-template-columns: 44px 124px 44px;
+    grid-template-rows: 44px;
+    column-gap: 12px;
+  }
+  #browse .actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    position: relative;
+    top: 1.5px;
+  }
+  #clock #random { top: 0; }
+  #clock #back { font-size: inherit; min-height: 44px; }
+  #clock #back span { display: none; }
+  #browse .actions:has(#back:not([hidden])) .separator {
+    display: inline;
+    color: #696969;
+    font-size: 14px;
+  }
+  #browse .hint {
+    display: block;
+    align-self: center;
+    white-space: nowrap;
+    font-size: 13px;
+    color: #6d6d6d;
+  }
 }
 
-.drawing #stage { gap: 10px; }
-.drawing #face {
+#paper { display: contents; }
+#guides, #rim, #dial { display: none; }
+#clock.drawing #stage {
+  flex-direction: row;
+  gap: clamp(32px, 6.5vw, 84px);
+  text-align: left;
+}
+.drawing #paper {
+  position: relative;
+  display: block;
+  width: min(54vw, 66svh, 600px);
+}
+.drawing #guides, #dial {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.drawing #guides, .drawing #paper[data-guide="1"] #rim,
+.drawing #paper[data-guide="2"] :is(#rim,#dial) { display: block; }
+#dial span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  line-height: 1;
+}
+#dial i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 42.5%;
+  transform-origin: top center;
+  background: linear-gradient(#bbb,#bbb) bottom / 100% 3.5% no-repeat;
+}
+#clock.drawing #paper #face {
+  position: relative;
+  width: 100%;
   cursor: crosshair;
   touch-action: none;
   user-select: none;
-  width: min(91vw,calc(100svh - 265px),600px);
-  background: radial-gradient(circle closest-side,transparent 83%,#e5e5e5 83%,#e5e5e5 83.55%,transparent 83.55%);
 }
-#target { font-size: 23px; }
-.buttons { display: flex; justify-content: center; gap: 12px; }
-#notice { color: #666; font-size: 13px; padding: 0 8px; }
+#tools {
+  width: 268px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+#clock #target { font-size: 24px; letter-spacing: -.045em; white-space: nowrap; outline: none; }
+#clock #tools button { padding-inline: 0; }
+.buttons { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.buttons span { color: #888; }
+#clock #save { color: #2143ab; }
+/* The note sits in a small card like the about panel's. Its room is always there, so
+   nothing moves when it speaks up. */
+.noteroom { min-height: 92px; margin-bottom: 10px; display: flex; align-items: flex-start; }
+.note {
+  color: #151515;
+  font-size: 15px;
+  line-height: 22px;
+  padding: 7px 11px 8px;
+  border: 1.5px solid #151515;
+  box-shadow: 3px 3px 0 #151515;
+  background: white;
+}
+.note:empty { display: none; }
+.signature { display: flex; flex-direction: column; gap: 2px; margin-bottom: 16px; }
+#clock .signature input {
+  width: 100%;
+  padding: 5px 0 4px;
+  border: 0;
+  border-bottom: 1px solid #c4c4c4;
+  border-radius: 0;
+  background: transparent;
+  color: #151515;
+  font: inherit;
+  outline: none;
+}
+#clock .signature input:focus { border-bottom-color: #151515; }
+#clock .signature input::placeholder { color: #9a9a9a; opacity: 1; }
+.why { color: #6a6a6a; font-size: clamp(13px,1.8svh,16px); margin-top: 2px; }
 #loading { font-size: 14px; }
 
 dialog#info {
@@ -198,22 +345,30 @@ dialog#info {
 #info .source { font-size: 13px; color: #606060; }
 
 @media (max-width: 460px) {
-  #clock #about { font-size: 14px; }
-  #clock #about { margin-right: 6px; }
+  #clock :is(#drawRandom, #cancel, #about) { font-size: 14px; margin-inline: 6px; }
   .invitation { flex-direction: column; }
 }
 
 @media (max-height: 490px) and (min-width: 520px) {
   #clock { grid-template-columns: 50% 50%; grid-template-rows: auto 1fr auto; }
   #clock #stage { display: contents; }
-  #clock #about { grid-column: 2; }
+  #clock :is(#drawRandom, #cancel, #about) { grid-column: 2; }
   #clock #face { grid-area: 1/1/4/2; width: min(44vw,86svh); }
-  #clock #credit, #clock #tools { grid-area: 2/2; margin: 0; }
-  #clock #blank { grid-area: 2/1/3/3; }
+  #clock #caption { grid-area: 2/2; margin: 0; }
+  #clock.empty #caption { grid-area: 2/1/3/3; }
   #clock #browse { grid-area: 3/2; font-size: 15px; }
-  #clock #target { grid-area: 2/2; align-self: start; padding-top: 12px; }
-  #clock.drawing #face { width: min(44vw,86svh); }
-  #clock #tools { align-self: end; padding-bottom: 12px; }
+  #clock.drawing #paper { grid-area: 1/1/4/2; width: min(44vw,86svh); }
+  #clock #tools { grid-area: 2/2; gap: 8px; max-width: 100%; }
+}
+
+@media (max-width: 759px) and (min-height: 491px), (max-width: 519px) {
+  #clock.drawing { grid-template-rows: 44px 1fr; }
+  #clock.drawing #stage { flex-direction: column; gap: 12px; text-align: center; }
+  .drawing #paper { width: clamp(150px, calc(100svh - 362px), 88vw); }
+  #tools { display: contents; }
+  .prompt { order: -1; }
+  .buttons, .feedback { width: min(320px, 92vw); }
+  .buttons { justify-content: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,105 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>review · doodle clock</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  @font-face { font-family: "Courier Prime"; src: url("/courier.ttf"); }
+  body { margin: 0; padding: 28px clamp(16px, 4vw, 48px) 60px; font: 15px/1.45 "Courier Prime", monospace; color: #151515; background: white; }
+  h1 { font-size: 20px; font-weight: normal; margin: 0; }
+  nav { display: flex; gap: 18px; margin: 10px 0 24px; }
+  nav button, .card button { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: .22em; color: inherit; }
+  nav button[aria-pressed="true"] { text-decoration-thickness: 2px; }
+  #status { color: #6a6a6a; min-height: 1.45em; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 22px; margin-top: 14px; }
+  .card { border: 1.5px solid #151515; box-shadow: 4px 4px 0 #151515; padding: 12px; }
+  .card canvas { display: block; width: 100%; aspect-ratio: 1; cursor: pointer; }
+  .card .time { font-size: 22px; letter-spacing: -.05em; margin-top: 6px; }
+  .card .meta { color: #6a6a6a; font-size: 13px; }
+  .card input { display: block; width: 100%; margin-top: 6px; padding: 3px 0; border: 0; border-bottom: 1px solid #c4c4c4; font: inherit; font-size: 14px; outline: none; }
+  .card input:focus { border-bottom-color: #151515; }
+  .card .actions { display: flex; justify-content: space-between; margin-top: 10px; }
+  .card .approve { color: #1d6b2f; }
+  .card .reject { color: #a2261d; }
+  .card.done { opacity: .35; pointer-events: none; }
+</style>
+<h1>doodle clock · review</h1>
+<nav>
+  <button id="show-pending" aria-pressed="true">waiting</button>
+  <button id="show-published" aria-pressed="false">published</button>
+</nav>
+<div id="status">loading…</div>
+<div id="grid"></div>
+<script type="module">
+import {paint} from "/ink.js"
+const grid = document.getElementById("grid")
+const status = document.getElementById("status")
+const label = m => (Math.floor(m / 60) || 12) + ":" + String(m % 60).padStart(2, "0")
+const when = iso => iso ? new Date(iso).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : ""
+let view = "pending"
+
+function replay(canvas, strokes) {
+  const last = strokes.at(-1)?.[2]?.at(-1) || 1
+  const duration = Math.min(2200, Math.max(600, last * .5))
+  const start = performance.now()
+  const step = now => {
+    const t = now - start
+    paint(canvas, strokes, t >= duration ? Infinity : last * t / duration)
+    if (t < duration) requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST", body: JSON.stringify(body)})
+  if (!r.ok) throw new Error((await r.json()).error)
+}
+
+async function load() {
+  status.textContent = "loading…"
+  grid.replaceChildren()
+  const r = await fetch(view === "pending" ? "/api/pending" : "/api/published")
+  const items = await r.json()
+  if (!r.ok) { status.textContent = items.error; return }
+  status.textContent = items.length ? `${items.length} ${view === "pending" ? "waiting for review" : "published"}` : (view === "pending" ? "nothing waiting :)" : "nothing published yet")
+  for (const item of items) {
+    const card = document.createElement("div")
+    card.className = "card"
+    const canvas = document.createElement("canvas")
+    canvas.width = canvas.height = 440
+    canvas.title = "replay"
+    canvas.onclick = () => replay(canvas, item.strokes)
+    card.innerHTML = `<div class="time">${label(item.minute)}</div><div class="meta">${when(item.createdAt || item.at)}</div><div class="actions"></div>`
+    card.prepend(canvas)
+    // Name and place as the visitor typed them. Edit or clear them here before approving.
+    const field = (value, placeholder) => { const input = document.createElement("input"); input.value = value || ""; input.placeholder = placeholder; input.readOnly = view !== "pending"; return input }
+    const nameField = field(item.name, view === "pending" ? "no name" : ""), placeField = field(item.place, view === "pending" ? "no place" : "")
+    if (view === "pending" || item.name || item.place) card.querySelector(".actions").before(nameField, placeField)
+    const actions = card.querySelector(".actions")
+    const act = (text, cls, path, body) => {
+      const b = document.createElement("button")
+      b.textContent = text; b.className = cls
+      b.onclick = async () => {
+        card.classList.add("done")
+        try { await post(path, typeof body === "function" ? body() : body); card.remove() } catch (e) { card.classList.remove("done"); status.textContent = e.message }
+      }
+      actions.append(b)
+    }
+    if (view === "pending") {
+      act("approve", "approve", "/api/approve", () => ({id: item.id, name: nameField.value, place: placeField.value}))
+      act("reject", "reject", "/api/reject", {id: item.id})
+    } else {
+      act("remove from site", "reject", "/api/unpublish", {minute: item.minute, index: item.index})
+    }
+    grid.append(card)
+    replay(canvas, item.strokes)
+  }
+}
+for (const [id, name] of [["show-pending", "pending"], ["show-published", "published"]]) {
+  document.getElementById(id).onclick = () => {
+    view = name
+    for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-pressed", b.id === id)
+    load()
+  }
+}
+load()
+</script>

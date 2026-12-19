@@ -4,13 +4,22 @@ service cloud.firestore {
     // Visitors can only add a drawing to the review queue. Nobody can read, change,
     // or delete submissions from the browser; review happens with admin access.
     match /submissions/{id} {
-      allow create: if request.resource.data.keys().hasOnly(['minute', 'strokes', 'createdAt'])
+      allow create: if request.resource.data.keys().hasOnly(['minute', 'strokes', 'createdAt', 'name', 'place'])
+        && (!('name' in request.resource.data)
+            || (request.resource.data.name is string && request.resource.data.name.size() <= 24))
+        && (!('place' in request.resource.data)
+            || (request.resource.data.place is string && request.resource.data.place.size() <= 40))
         && request.resource.data.minute is int
         && request.resource.data.minute >= 0 && request.resource.data.minute < 720
         && request.resource.data.strokes is string
         && request.resource.data.strokes.size() > 10
         && request.resource.data.strokes.size() < 60000
         && request.resource.data.createdAt == request.time;
+    }
+    // Approved drawings, one document per hour of the clock. Anyone can read; only
+    // the review tool (with your Firebase login) can write.
+    match /public/{hour} {
+      allow read: if true;
     }
     match /{document=**} {
       allow read, write: if false;

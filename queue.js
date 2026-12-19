@@ -1,0 +1,56 @@
+// Sends a visitor's drawing to the review queue in Firebase (project doodle-clock-hy).
+// The rules there only let browsers add drawings, never read or change them, and
+// this key only identifies the project, so it's safe to ship in the page.
+const project = "doodle-clock-hy"
+const key = "AIzaSyCKb3lnQub9WZ_RGgrw4RNYX9PcDzscSdE"
+const database = `projects/${project}/databases/(default)/documents`
+const dailyLimit = 20
+
+export async function submit(minute, strokes, by = {}) {
+  const today = new Date().toISOString().slice(0, 10)
+  const tally = JSON.parse(localStorage.getItem("everyone:sent") || "{}")
+  if (tally.day !== today) { tally.day = today; tally.count = 0 }
+  if (tally.count >= dailyLimit) throw new Error("daily limit")
+  const text = JSON.stringify(strokes)
+  if (text.length >= 60000) throw new Error("too big")
+  const id = crypto.randomUUID()
+  const response = await fetch(`https://firestore.googleapis.com/v1/${database}:commit?key=${key}`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({writes: [{
+      update: {name: `${database}/submissions/${id}`, fields: {
+        minute: {integerValue: String(minute)},
+        strokes: {stringValue: text},
+        // an optional first name and place, shown with the drawing once it's approved
+        ...(by.name && {name: {stringValue: by.name.slice(0, 24)}}),
+        ...(by.place && {place: {stringValue: by.place.slice(0, 40)}}),
+      }},
+      updateTransforms: [{fieldPath: "createdAt", setToServerValue: "REQUEST_TIME"}],
+      currentDocument: {exists: false},
+    }]}),
+  })
+  if (!response.ok) throw new Error("queue refused " + response.status)
+  tally.count++
+  localStorage.setItem("everyone:sent", JSON.stringify(tally))
+  return id
+}
+
+// Approved visitor drawings, one public document per hour of the clock:
+// {minutes: {"221": [{strokes, at}, …]}}. Resolves to {} when there are none.
+export async function approvedHour(hour) {
+  const response = await fetch(`https://firestore.googleapis.com/v1/${database}/public/hour-${hour}?key=${key}`)
+  if (response.status === 404) return {}
+  if (!response.ok) throw new Error("approved drawings unavailable " + response.status)
+  const doc = await response.json()
+  const minutes = {}
+  for (const [minute, value] of Object.entries(doc.fields?.minutes?.mapValue?.fields || {})) {
+    minutes[minute] = (value.arrayValue.values || []).map(entry => ({
+      visitor: true,
+      strokes: JSON.parse(entry.mapValue.fields.strokes.stringValue),
+      date: entry.mapValue.fields.at.timestampValue,
+      name: entry.mapValue.fields.name?.stringValue,
+      place: entry.mapValue.fields.place?.stringValue,
+    }))
+  }
+  return minutes
+}
