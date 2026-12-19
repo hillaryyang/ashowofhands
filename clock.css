@@ -156,6 +156,7 @@ dialog#info {
 }
 #info::backdrop { background: #fffE; }
 #info form { text-align: right; }
+#info .close { font-size: 13px; min-height: 28px; color: #6a6a6a; }
 #info p { margin-top: 14px; }
 #info .example {
   display: inline;
