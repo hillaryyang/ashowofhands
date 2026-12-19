@@ -28,20 +28,25 @@ let fast = null
 let priorLive = true
 let savedMinute
 
-// The tab icon always shows the real time. Minutes nobody drew fall back to the 12:00 doodle.
+// The tab icon always shows the real time. Minutes nobody drew fall back to one of the many
+// 3 o'clocks, picked at random each visit.
+// Until the drawings load, favicon.svg (a 3 o'clock) stands in, so the tab never shows a blank globe.
 // Pages can't see the tab bar's color, so dark mode stands in for it: light ink there, dark ink otherwise.
 const icon = document.createElement("canvas")
 icon.width = icon.height = 64
 const iconLink = document.querySelector("link[rel=icon]")
 const fallbackMinute = 0
+const fallbackIcon = fetch("./threes.json").then(r => r.json())
+  .then(list => list[Math.floor(Math.random()*list.length)]).catch(() => null)
 const darkMode = matchMedia("(prefers-color-scheme: dark)")
 let iconMinute
-function updateIcon(minute) {
+async function updateIcon(minute) {
   if (!collection || minute === iconMinute) return
   iconMinute = minute
-  const item = collection[cycle(minute)] ?? collection[fallbackMinute]
-  if (!item) return
+  const item = collection[cycle(minute)] ?? await fallbackIcon ?? collection[fallbackMinute]
+  if (!item || iconMinute !== minute) return
   paint(icon, item.strokes, Infinity, .075, darkMode.matches ? "#f4f1ea" : "#211f1b")
+  iconLink.type = "image/png"
   iconLink.href = icon.toDataURL("image/png")
 }
 darkMode.addEventListener("change", () => { iconMinute = null; tick() })
@@ -62,7 +67,7 @@ const pad = sketchpad(face, (strokes, canRestore = false, inStroke = false) => {
 // shows depends on the time read, so it holds still until the drawing changes.
 function drawingNote(guess, strokes) {
   if (!strokes.length) return ""
-  if (guess.unread === "face") return "might be missing a circle"
+  if (guess.unread === "face") return "might be missing the circle"
   if (guess.unread) return strokes.length < 3
     ? "i can’t quite make out both hands"
     : ["i’ll need a second opinion...", "is this abstract art?"][strokes.length % 2]
@@ -76,11 +81,11 @@ function drawingNote(guess, strokes) {
   if (off <= 10) {
     const unit = off === 1 ? "minute" : "minutes"
     return delta < 0
-      ? pick("this looks like " + read + ". a little early!", "i’m getting " + read + ". give it " + off + " " + unit + ".")
+      ? pick("this looks like " + read + ". a little early!", "i’m getting " + read + ". give it " + off + " " + unit)
       : pick("this looks like " + read + ". a little late!", read + ". running tardy?", read + ". was it the traffic?")
   }
-  return pick("well, it'd right at " + read + ".",
-              "a perfectly good " + read + ", unfortunately.")
+  return pick("well, it'd right at " + read,
+              "a perfectly good " + read + ", unfortunately")
 }
 
 function updateFeedback(strokes) {
@@ -401,11 +406,12 @@ for (const example of info.querySelectorAll("[data-minute]")) {
 }
 // Hover popups in about. "Some sketches were rather... interesting" peeks at a drawing the game
 // couldn't recognize, one per word; 3:00 shows a grid of the many ways people drew it.
+// A time nobody drew well shows the closest attempts.
 const peek = get("peek")
 const peekFaces = peek.querySelector(".faces")
 const peekWords = info.querySelectorAll(".oddword")
 const loadJSON = path => fetch(path).then(r => r.json())
-let oddities, threes
+let oddities, threes, misses
 let peekFrame
 let peekWord
 function placePeek(word) {
@@ -421,6 +427,12 @@ async function showPeek(word) {
     threes ??= loadJSON("./threes.json")
     items = await threes
     caption = "a sampling"
+  } else if (word.dataset.miss) {
+    // Times nobody drew well show the four closest attempts instead.
+    misses ??= loadJSON("./misses.json")
+    items = (await misses)[word.dataset.miss]
+    if (!items) return
+    caption = "some attempts"
   } else {
     oddities ??= loadJSON("./odd.json")
     const item = (await oddities)[word.dataset.odd]
@@ -431,7 +443,7 @@ async function showPeek(word) {
   }
   for (const other of peekWords) other.setAttribute("aria-expanded", other === word)
   peekWord = word
-  const columns = items.length > 1 ? 4 : 1
+  const columns = items.length > 4 ? 4 : items.length > 1 ? 2 : 1
   peek.classList.toggle("many", items.length > 1)
   peek.style.setProperty("--columns", columns)
   peekFaces.replaceChildren(...items.map(() => {

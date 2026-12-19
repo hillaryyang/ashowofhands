@@ -354,7 +354,8 @@ dialog#info {
   font-size: 16.5px;
 }
 #info::backdrop { background: #fffE; }
-#info form { text-align: right; }
+/* The close button sits up in the corner, outside the text's margins. */
+#info form { text-align: right; margin: -4px -32px 0 0; }
 #info .close { font-size: 14px; min-height: 28px; color: #6a6a6a; }
 #info p { margin-top: 16px; }
 /* The how-to names the keyboard on a computer and the on-screen arrows on a touch screen. */
@@ -395,10 +396,14 @@ dialog#info {
 #peek.many { width: 312px; }
 #peek .where { margin-top: 4px; font-size: 12px; color: #6a6a6a; }
 #info details { margin-top: 18px; font-size: 15px; }
-#info summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .45em; }
+#info details + details { margin-top: 12px; }
+/* A folding section is marked with a typed + (closed) or − (open); its text lines up
+   under the heading's words. */
+#info details p { margin-top: 8px; padding-left: 2ch; }
+#info summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 1ch; }
 #info summary::-webkit-details-marker { display: none; }
-#info summary::before { content: "▶"; font-size: .7em; line-height: 1; transform: translateY(-.05em); transition: transform .15s ease; }
-#info details[open] summary::before { transform: translateY(-.05em) rotate(90deg); }
+#info summary::before { content: "+"; flex: none; width: 1ch; text-align: center; color: #6a6a6a; }
+#info details[open] summary::before { content: "−"; }
 #info .source { font-size: 14px; color: #606060; }
 
 @media (max-width: 460px) {
