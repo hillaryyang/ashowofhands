@@ -43,6 +43,7 @@ html, html body:has(#clock) {
   text-decoration-thickness: 1px;
   cursor: pointer;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent; /* no gray flash behind a tapped button */
 }
 
 #clock button, #info button {
@@ -51,7 +52,10 @@ html, html body:has(#clock) {
 }
 
 #clock button:disabled { opacity: .36; cursor: default; }
-#clock button:enabled:hover, #info button:hover, #info a:hover { color: #1e43b1; }
+/* Only where there is a real hover: on a phone the color would stick after a tap. */
+@media (hover: hover) {
+  #clock button:enabled:hover, #info button:hover, #info a:hover { color: #1e43b1; }
+}
 /* Keyboard focus shows as a heavier underline, never a box. */
 #clock :focus-visible, #info :focus-visible { outline: none; }
 #clock button:focus-visible, #info button:focus-visible, #info a:focus-visible, #info summary:focus-visible {
@@ -169,22 +173,37 @@ html, html body:has(#clock) {
 }
 #browse .actions { display: contents; }
 #browse .separator, #browse .hint { display: none; }
+/* The arrows are little hand-drawn ones, like the sketches. They are drawn, not typed, so
+   they look the same on every phone and computer. Each sits in the exact middle of its
+   button, and the words share that middle, so the same rule lines them up at any size. */
+#browse { --arrow: 22px; }
 #clock #browse .step {
   min-width: 44px;
-  font: 22px/1 monospace;
+  display: grid;
+  place-items: center;
   text-decoration: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   transition: transform .12s ease;
 }
+#browse .arrow {
+  display: block;
+  width: calc(var(--arrow) * 1.05);
+  height: calc(var(--arrow) * .5654);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* A small nudge puts the shaft on the middle of the lowercase letters. */
+  transform: translateY(var(--nudge, -.5px));
+}
 #clock #browse .step:focus-visible {
   outline-color: transparent;
   text-decoration: underline 1px;
   text-underline-offset: 2px;
 }
-/* Center the lowercase letters on the arrow shafts. */
-#clock #random { position: relative; top: 1.5px; }
 #prev:active { transform: translateX(-3px); }
 #next:active { transform: translateX(3px); }
 #clock #back {
@@ -192,8 +211,9 @@ html, html body:has(#clock) {
   min-height: 34px;
   font-size: 14px;
 }
-@media (hover: hover) and (min-width: 700px) {
-  /* Reserve the same width between the arrows with or without “now”. */
+@media (hover: hover) and (min-width: 700px), (hover: none) {
+  /* Reserve the same width between the arrows with or without “now”. Touch screens get the
+     same row, so the hint can sit right under the arrows there too. */
   #browse nav {
     grid-template-columns: 44px 124px 44px;
     grid-template-rows: 44px;
@@ -203,10 +223,7 @@ html, html body:has(#clock) {
     display: flex;
     align-items: center;
     gap: 4px;
-    position: relative;
-    top: 1.5px;
   }
-  #clock #random { top: 0; }
   #clock #back { font-size: inherit; min-height: 44px; }
   #clock #back span { display: none; }
   #browse .actions:has(#back:not([hidden])) .separator {
@@ -221,6 +238,17 @@ html, html body:has(#clock) {
     font-size: 13px;
     color: #6d6d6d;
   }
+}
+
+@media (hover: none) {
+  /* The row looks exactly like the desktop one; only the tap areas around the arrows are bigger. */
+  /* Everything in the row is one eighth bigger than on a computer (18px words instead of
+     16px), arrows and gaps included, and the tap areas around the arrows are bigger still. */
+  #browse { font-size: 18px; --arrow: 24.75px; --nudge: .29px; grid-template-rows: 56px 32px; }
+  #browse nav { grid-template-columns: 58px 140px 58px; grid-template-rows: 56px; column-gap: 7.5px; }
+  #clock #browse .step { min-width: 58px; min-height: 56px; }
+  #browse .actions:has(#back:not([hidden])) .separator { font-size: 15.75px; }
+  #browse .hint { font-size: 15px; }
 }
 
 #paper { display: contents; }
@@ -359,10 +387,10 @@ dialog#info {
 #info .close { font-size: 14px; min-height: 28px; color: #6a6a6a; }
 #info p { margin-top: 16px; }
 /* The how-to names the keyboard on a computer and the on-screen arrows on a touch screen. */
-#info .touch { display: none; }
+#info .touch, #clock .touch { display: none; }
 @media (hover: none) {
-  #info .keys { display: none; }
-  #info .touch { display: inline; }
+  #info .keys, #clock .keys { display: none; }
+  #info .touch, #clock .touch { display: inline; }
 }
 #info .example {
   display: inline;
@@ -371,6 +399,8 @@ dialog#info {
   vertical-align: baseline;
 }
 #info .example:disabled { color: inherit; text-decoration: none; cursor: default; }
+/* Keeps a comma or period on the same line as the word before it. */
+#info .nb { white-space: nowrap; }
 #info .oddword {
   display: inline;
   min-height: 0;
@@ -380,7 +410,8 @@ dialog#info {
 }
 #info .oddword:hover, #info .oddword[aria-expanded="true"] { color: inherit; text-decoration-style: solid; }
 #peek {
-  position: fixed;
+  position: absolute;
+  z-index: 2;
   margin: 0;
   width: 168px;
   padding: 10px 10px 8px;
@@ -393,21 +424,21 @@ dialog#info {
 #peek[hidden] { display: none; }
 #peek .faces { display: grid; grid-template-columns: repeat(var(--columns, 1), 1fr); gap: 4px; }
 #peek canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; }
-#peek.many { width: 312px; }
+#peek.many { width: min(312px, calc(100vw - 64px)); }
 #peek .where { margin-top: 4px; font-size: 12px; color: #6a6a6a; }
 #info details { margin-top: 18px; font-size: 15px; }
 #info details + details { margin-top: 12px; }
 /* A folding section is marked with a typed + (closed) or − (open); its text lines up
    under the heading's words. */
 #info details p { margin-top: 8px; padding-left: 2ch; }
-#info summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 1ch; }
+#info summary { -webkit-tap-highlight-color: transparent; cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 1ch; }
 #info summary::-webkit-details-marker { display: none; }
 #info summary::before { content: "+"; flex: none; width: 1ch; text-align: center; color: #6a6a6a; }
 #info details[open] summary::before { content: "−"; }
 #info .source { font-size: 14px; color: #606060; }
 
 @media (max-width: 460px) {
-  #clock :is(#drawRandom, #redraw, #cancel, #about) { font-size: 14px; margin-inline: 6px; }
+  #clock :is(#drawRandom, #redraw, #cancel, #about) { margin-inline: 6px; }
   .invitation { flex-direction: column; }
 }
 
@@ -428,7 +459,8 @@ dialog#info {
      there's something drawn, the name fields and the send button. */
   #clock.drawing { grid-template-rows: 44px 1fr; }
   #clock.drawing #stage { flex-direction: column; gap: 10px; text-align: center; }
-  .drawing #paper { width: clamp(150px, calc(100svh - 404px), 92vw); }
+  /* The drawing space is as big as the screen allows. */
+  .drawing #paper { width: clamp(150px, calc(100svh - 420px), calc(100vw - 20px)); }
   #tools { display: contents; }
   .prompt { order: -1; }
   .buttons, .feedback { width: min(358px, 92vw); }
@@ -436,6 +468,43 @@ dialog#info {
   .noteroom { justify-content: center; min-height: 82px; margin-bottom: 6px; }
   .note { text-align: left; }
   #clock:not(.sketched) #save { visibility: hidden; }
+  /* The arrows sit a little under the caption instead of at the bottom of a tall screen. */
+  #clock:not(.drawing) #browse { align-self: start; margin-top: 30px; }
+  /* The middle block keeps the height of a drawing and its caption even on a minute
+     nobody drew, so the arrows under it never move. */
+  #clock { --face: min(86vw, calc(100svh - 362px)); }
+  #face { width: var(--face); }
+  #clock:not(.drawing) #stage { min-height: calc(var(--face) + 100.4px); }
+  /* Bigger words on a phone, at fixed sizes so that block's height never changes. */
+  #clock :is(#drawRandom, #redraw, #cancel, #about) { font-size: 17px; }
+  #caption { margin-top: 18px; }
+  #shown { font-size: 30px; }
+  #credit { --caption: 16px; }
+  #origin, #dial { font-size: 16px; }
+  /* The send button and the name card sit in the middle, like everything above them. */
+  .sendarea { justify-items: center; }
+  #clock #save, #clock .signature { justify-self: center; }
+  #clock .signature { text-align: left; width: min(330px, 92vw); padding: 12px 16px 10px; }
+  #clock .signature p { font-size: 16px; }
+  .signature small { font-size: 13px; }
+  /* Bigger words on the drawing screen too. The note keeps room for two lines and sits in
+     the middle of that room, so the space above it and below it is always equal. */
+  #clock #target { font-size: 24px; }
+  .buttons { font-size: 18px; gap: 12px; }
+  .note { font-size: 17px; line-height: 24px; }
+  #clock .noteroom { min-height: 48px; align-items: center; margin-bottom: 10px; }
+  #clock #save, #clock #send { font-size: 18px; }
+}
+@media (hover: none) {
+  /* iPhones zoom the page when a field's text is under 16px. */
+  #clock .signature input { font-size: 16px; }
+}
+@media (max-width: 600px) {
+  /* The about box uses nearly the whole phone screen, with slimmer margins so lines
+     aren't cramped, and its close button stays in reach while you scroll. */
+  dialog#info { width: calc(100vw - 20px); max-width: none; max-height: calc(100svh - 24px); padding: 0 20px 24px; font-size: 16px; }
+  #info form { position: sticky; top: 0; z-index: 3; /* above an open popup */ margin: 0 -12px 0 0; padding-top: 6px; background: white; }
+  #info form + p { margin-top: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

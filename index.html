@@ -70,24 +70,24 @@
 
   <footer id="browse" class="quiet" hidden>
     <nav aria-label="Browse minutes">
-      <button id="prev" class="step" aria-label="Previous minute (hold to rewind)" aria-keyshortcuts="ArrowLeft">←</button>
+      <button id="prev" class="step" aria-label="Previous minute (hold to rewind)" aria-keyshortcuts="ArrowLeft"><svg class="arrow" viewBox="0 0 26 14" aria-hidden="true"><path d="M24.5 6.55C19 7.75 12.5 6.15 2.4 7.55M7.8 2.35C5.6 4.45 4 5.75 2.2 7.55c2 1.3 3.6 2.6 5.9 4.5"/></svg></button>
       <div class="actions">
         <button id="random" title="Show a random drawing">random</button>
         <span class="separator" aria-hidden="true">·</span>
         <button id="back" hidden aria-label="Back to now" aria-keyshortcuts="Escape"><span>back to </span>now</button>
       </div>
-      <button id="next" class="step" aria-label="Next minute (hold to fast-forward)" aria-keyshortcuts="ArrowRight">→</button>
+      <button id="next" class="step" aria-label="Next minute (hold to fast-forward)" aria-keyshortcuts="ArrowRight"><svg class="arrow" viewBox="0 0 26 14" aria-hidden="true"><path d="M1.6 7.32C8 6.02 14 8.02 23.6 6.62M18.3 2.02c2 1.9 3.6 3 5.5 4.6-2.2 1.6-3.7 3-5.3 5.2"/></svg></button>
     </nav>
-    <div class="hint">hold space to fast-forward</div>
+    <div class="hint"><span class="keys">hold space to fast-forward</span><span class="touch">hold an arrow to fast-forward</span></div>
   </footer>
 </main>
 <dialog id="info" aria-label="About the clock">
   <form method="dialog"><button aria-label="Close" class="close">close</button></form>
   <p>Back in 2016, Google launched <a href="https://quickdraw.withgoogle.com/" target="_blank" rel="noopener">Quick, Draw!</a>, a game where you have 20 seconds to draw something while a neural network tries to guess what it is. One of the prompts was “clock,” but no time was specified.</p>
   <p>I wondered if I could piece together a working clock from those <a href="https://quickdraw.withgoogle.com/data/clock" target="_blank" rel="noopener">120,536 clock drawings</a>. I'd only need one drawing for each minute on a 12-hour clock, so only 12*60 = 720 unique sketches. Not too hard, right?</p>
-  <p>Of course, <button class="oddword" data-odd="0">some</button> <button class="oddword" data-odd="1">sketches</button> <button class="oddword" data-odd="2">were</button> <button class="oddword" data-odd="3">rather...</button> <button class="oddword" data-odd="4">interesting</button>, so I only kept clean ones: a circle, two straight hands from the center, and both within 3° of a real time.</p>
-  <p>Unfortunately, folks really liked <button class="oddword" data-threes>3 o'clock</button> (roughly 11% of the drawings resembled it), and nobody drew a very good <button class="oddword" data-miss="270">4:30</button>, <button class="oddword" data-miss="330">5:30</button> or <button class="oddword" data-miss="390">6:30</button>.</p>
-  <p> In the end, I found drawings for <span id="filled">276</span> of the 720 minutes, so our clock is functional for less than half the day :( On the bright side, I'd love to commission you to <button id="commission" class="example" disabled>fill in the rest</button>!</p>
+  <p>Of course, <button class="oddword" data-odd="0">some</button> <button class="oddword" data-odd="1">sketches</button> <button class="oddword" data-odd="2">were</button> <button class="oddword" data-odd="3">rather...</button> <span class="nb"><button class="oddword" data-odd="4">interesting</button>,</span> so I only kept clean ones: a circle, two straight hands from the center, and both within 3° of a real time.</p>
+  <p>Unfortunately, folks really liked <button class="oddword" data-threes>3 o'clock</button> (roughly 11% of drawings), and nobody drew a very good <button class="oddword" data-miss="270">4:30</button> or <span class="nb"><button class="oddword" data-miss="330">5:30</button>.</span></p>
+  <p> In the end, I found drawings for <span id="filled">276</span> of the 720 minutes, so our clock is functional for less than half the day :( On the bright side, I'd love to commission you to <span class="nb"><button id="commission" class="example" disabled>fill in the rest</button>!</span></p>
   <details>
     <summary> using the clock </summary>
     <p>Tap a sketch to replay, or use the arrows on screen or on your keyboard to move one minute at a time. <span class="keys">Hold space to fast-forward through drawings.</span><span class="touch">Hold an arrow to fast-forward through drawings.</span> Press Esc to come back to now.</p>

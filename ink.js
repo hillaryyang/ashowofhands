@@ -126,6 +126,14 @@ export function sketchpad(canvas, onChange) {
       context.lineWidth = 12
       redraw()
     },
+    // Put back a sketch saved earlier (after a reload).
+    restore(saved) {
+      if (!saved?.length) return
+      strokes = saved
+      cleared = null
+      start = performance.now() - (strokes.at(-1)[2].at(-1) ?? 0)
+      redraw()
+    },
     undo() {
       if (pointer === null) {
         if (cleared) {

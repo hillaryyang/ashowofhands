@@ -51,9 +51,21 @@ async function updateIcon(minute) {
 }
 darkMode.addEventListener("change", () => { iconMinute = null; tick() })
 
+// A sketch in progress is remembered for this tab, so a reload comes back to the drawing
+// screen with the same minute and the same lines.
+const sketchKey = "everyone:sketching"
+function rememberSketch(strokes) {
+  try {
+    if (drawing) sessionStorage.setItem(sketchKey, JSON.stringify({minute: savedMinute, strokes}))
+  } catch { /* fine without storage */ }
+}
+function forgetSketch() {
+  try { sessionStorage.removeItem(sketchKey) } catch { /* fine without storage */ }
+}
 const pad = sketchpad(face, (strokes, canRestore = false, inStroke = false) => {
   // Any change to the sketch (a new stroke, undo, clear) puts the name card away.
-  clock.classList.remove("signing")
+  clock.classList.remove("signing"); if (clock.classList.contains("typing")) settleCard()
+  if (!inStroke) rememberSketch(strokes)
   get("undo").disabled = inStroke || (!strokes.length && !canRestore)
   get("clear").disabled = inStroke || !strokes.length
   if (inStroke) {
@@ -278,7 +290,7 @@ function beginDrawing(minute = selected) {
   get("tools").hidden = false
   get("stage").setAttribute("aria-label", "Drawing a clock")
   setGuide(0)
-  clock.classList.remove("signing")
+  clock.classList.remove("signing"); if (clock.classList.contains("typing")) settleCard()
   // Whoever drew here last is probably drawing again.
   try {
     const last = JSON.parse(localStorage.getItem("everyone:signature")) || {}
@@ -290,7 +302,8 @@ function beginDrawing(minute = selected) {
 }
 
 function closeDrawing(saved) {
-  clock.classList.remove("signing")
+  clock.classList.remove("signing"); if (clock.classList.contains("typing")) settleCard()
+  forgetSketch()
   drawing=false
   clock.classList.remove("drawing")
   get("cancel").hidden=true
@@ -300,10 +313,45 @@ function closeDrawing(saved) {
 
 // Pressing send opens a small card asking for a name and location. The card's own
 // button does the sending.
+const touchScreen = matchMedia("(hover: none)")
 get("save").onclick=()=>{
   clock.classList.add("signing")
-  get("byName").focus({preventScroll:true})
+  // On a phone the keyboard stays down until a field is tapped: both fields are optional.
+  if (!touchScreen.matches) get("byName").focus({preventScroll:true})
 }
+// Typing a name on a phone: the page slides up just enough to keep the whole card above
+// the keyboard, and slides back when the keyboard goes away. The page gets exactly that
+// much room to scroll and no more, and a finger can't drag it further while typing.
+const card = document.querySelector(".signature")
+function liftCard() {
+  if (!clock.classList.contains("typing")) return
+  const view = window.visualViewport
+  const visibleBottom = view ? view.offsetTop + view.height : innerHeight * .55
+  const hidden = Math.max(0, Math.ceil(scrollY + card.getBoundingClientRect().bottom + 14 - visibleBottom))
+  clock.style.marginBottom = hidden + "px"
+  scrollTo({top: hidden, behavior: "smooth"})
+}
+function settleCard() {
+  clock.classList.remove("typing")
+  clock.style.marginBottom = ""
+  scrollTo({top: 0, behavior: "smooth"})
+}
+card.addEventListener("focusin", event => {
+  if (!touchScreen.matches || !event.target.matches("input")) return
+  clock.classList.add("typing")
+  setTimeout(liftCard, 350) // after the keyboard has come up
+})
+card.addEventListener("focusout", () => {
+  // Wait a moment: the focus may be moving to the other field, or a tap on send may be landing.
+  setTimeout(() => {
+    if (card.contains(document.activeElement) && document.activeElement.matches("input")) return
+    settleCard()
+  }, 400)
+})
+window.visualViewport?.addEventListener("resize", liftCard)
+document.addEventListener("touchmove", event => {
+  if (clock.classList.contains("typing")) event.preventDefault()
+}, {passive: false})
 document.querySelector(".signature").onsubmit=event=>{
   event.preventDefault()
   // Only a real sketch with the card open can be sent.
@@ -414,12 +462,15 @@ const loadJSON = path => fetch(path).then(r => r.json())
 let oddities, threes, misses
 let peekFrame
 let peekWord
+// The popup lives inside the about box: it stays clear of the box's edges and scrolls
+// along with the text, above its word when there is room and below it otherwise.
 function placePeek(word) {
-  const box = word.getBoundingClientRect()
-  const left = Math.min(Math.max(8, box.left + box.width/2 - peek.offsetWidth/2), innerWidth - peek.offsetWidth - 8)
-  const above = box.top - peek.offsetHeight - 10
-  peek.style.left = left + "px"
-  peek.style.top = (above > 8 ? above : box.bottom + 10) + "px"
+  const box = info.getBoundingClientRect(), at = word.getBoundingClientRect(), edge = 14
+  const x = at.left + at.width/2 - peek.offsetWidth/2 - box.left - info.clientLeft
+  const y = at.top - box.top - info.clientTop
+  const above = y - peek.offsetHeight - 10
+  peek.style.left = Math.min(Math.max(edge, x), info.clientWidth - peek.offsetWidth - edge) + "px"
+  peek.style.top = info.scrollTop + (above >= edge ? above : y + at.height + 10) + "px"
 }
 async function showPeek(word) {
   let items, caption
@@ -432,7 +483,7 @@ async function showPeek(word) {
     misses ??= loadJSON("./misses.json")
     items = (await misses)[word.dataset.miss]
     if (!items) return
-    caption = "some attempts"
+    caption = `some ${word.textContent.trim()}s`
   } else {
     oddities ??= loadJSON("./odd.json")
     const item = (await oddities)[word.dataset.odd]
@@ -443,7 +494,7 @@ async function showPeek(word) {
   }
   for (const other of peekWords) other.setAttribute("aria-expanded", other === word)
   peekWord = word
-  const columns = items.length > 4 ? 4 : items.length > 1 ? 2 : 1
+  const columns = items.length > 1 ? 4 : 1
   peek.classList.toggle("many", items.length > 1)
   peek.style.setProperty("--columns", columns)
   peekFaces.replaceChildren(...items.map(() => {
@@ -478,18 +529,29 @@ function hidePeek() {
   peekWord = null
   for (const word of peekWords) word.setAttribute("aria-expanded", false)
 }
+// A finger has no hover: tapping a word opens its popup. It closes on a tap on that word,
+// on another word, or anywhere else, and it stays (moving with the text) while you scroll.
+let byTouch = false
+info.addEventListener("pointerdown", e => { byTouch = e.pointerType !== "mouse" }, true)
+// A tap away from the words puts an open popup away; otherwise a tap outside the box closes it.
+info.addEventListener("click", e => {
+  if (peekWord && !e.target.closest?.(".oddword")) { hidePeek(); return }
+  if (e.target !== info) return
+  const box = info.getBoundingClientRect()
+  if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) info.close()
+})
 for (const word of peekWords) {
   word.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") showPeek(word) })
   word.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hidePeek() })
   word.addEventListener("click", e => {
     e.preventDefault()
-    if (peekWord === word && e.pointerType !== "mouse") hidePeek()
+    if (peekWord === word && byTouch) hidePeek()
     else showPeek(word)
   })
   word.addEventListener("keyup", e => { if (e.key === "Tab") showPeek(word) })
   word.addEventListener("blur", hidePeek)
 }
-info.addEventListener("scroll", hidePeek)
+info.addEventListener("scroll", () => { if (!byTouch) hidePeek() })
 
 // The about panel lives at #about, so reloading (or sharing the link) keeps it open.
 info.onclose = () => {
@@ -609,6 +671,18 @@ async function load() {
   updateIcon(localMinute())
   get("drawRandom").disabled = false
   for (const example of examples) example.disabled = false
+  // Back to a sketch that was in progress before a reload.
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(sketchKey))
+    if (Number.isInteger(kept?.minute)) {
+      await loadHour(Math.floor(cycle(kept.minute) / 60)).catch(() => {})
+      if (info.open) info.close()
+      visit(kept.minute)
+      beginDrawing(kept.minute)
+      pad.restore(kept.strokes)
+      return
+    }
+  } catch { /* fine without storage */ }
   openDrawLink()
 }
 load().catch(()=>{
