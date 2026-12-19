@@ -62,23 +62,24 @@ const pad = sketchpad(face, (strokes, canRestore = false, inStroke = false) => {
 // shows depends on the time read, so it holds still until the drawing changes.
 function drawingNote(guess, strokes) {
   if (!strokes.length) return ""
-  if (guess.unread === "face") return "i’ll need a circle around that."
+  if (guess.unread === "face") return "might be missing a circle"
   if (guess.unread) return strokes.length < 3
-    ? "i can’t quite make out both hands yet."
-    : "i’m going to need a second opinion on this one."
+    ? "i can’t quite make out both hands"
+    : ["i’ll need a second opinion...", "is this abstract art?"][strokes.length % 2]
   const delta = cycle(guess.minute - savedMinute + 360) - 360
   const off = Math.abs(delta)
   const read = time(guess.minute)
   const pick = (...lines) => lines[guess.minute % lines.length]
-  if (!off) return read + " on the dot! you free twice a day?"
-  if (guess.matches) return "close enough to " + time(savedMinute) + ". see you in 12 hours?"
+  const want = time(savedMinute)
+  if (!off) return pick(read + " on the dot! you free twice a day?", read + " sharp!", read + " exactly. are you a clock?")
+  if (guess.matches) return pick("close enough to " + want + ". see you in 12 hours?", want + "-ish...", "basically " + want + ". who can tell?")
   if (off <= 10) {
     const unit = off === 1 ? "minute" : "minutes"
     return delta < 0
       ? pick("this looks like " + read + ". a little early!", "i’m getting " + read + ". give it " + off + " " + unit + ".")
-      : pick("this looks like " + read + ". a little late!", read + "? running a little late today.")
+      : pick("this looks like " + read + ". a little late!", read + ". running tardy?", read + ". was it the traffic?")
   }
-  return pick("even a stopped clock is right twice a day. yours is right at " + read + ".",
+  return pick("well, it'd right at " + read + ".",
               "a perfectly good " + read + ", unfortunately.")
 }
 
@@ -90,7 +91,7 @@ function updateFeedback(strokes) {
   get("target").textContent = "draw " + label(savedMinute)
   face.setAttribute("aria-label","Draw a clock showing " + label(savedMinute))
   get("notice").textContent = drawingNote(guess, strokes)
-  get("save").textContent = get("send").textContent = override ? "send as " + time(savedMinute) + " anyway →" : "send it over →"
+  get("save").textContent = get("send").textContent = override ? "send anyway →" : "submit →"
 }
 
 // Hints live behind the ink and are never part of the submitted strokes.
@@ -138,7 +139,7 @@ function itemFor(minute) {
 const steady = new WeakMap()
 function replay() {
   const item = shownItem
-  if (!item || drawing) return
+  if (!item?.strokes?.length || drawing) return
   cancelAnimationFrame(frame)
   // Sketches made here play back at an even pace, however slowly they were drawn.
   if ((item.mine || item.visitor) && !steady.has(item)) steady.set(item, evenly(item.strokes))
@@ -201,8 +202,8 @@ function render() {
   get("byline").textContent = ""
   if (item.mine) {
     // Your own drawing: your name if you gave one, otherwise just you.
-    get("byline").textContent = item.name ? signed : "drawn by you!" + (signed && " · " + signed)
-    get("origin").textContent = mineLabel(item)
+    get("origin").textContent = item.name ? signed : "drawn by you!" + (signed && " · " + signed)
+    get("stamp").textContent = mineLabel(item)
   } else if (item.visitor) {
     get("byline").textContent = signed
     get("origin").textContent = "visitor drawing, " + dateFormat.format(new Date(item.date)).toLowerCase()
@@ -299,7 +300,8 @@ get("save").onclick=()=>{
 }
 document.querySelector(".signature").onsubmit=event=>{
   event.preventDefault()
-  if (get("save").disabled || !clock.classList.contains("signing")) return
+  // Only a real sketch with the card open can be sent.
+  if (get("save").disabled || !clock.classList.contains("signing") || !clock.classList.contains("sketched")) return
   const minute=cycle(savedMinute)
   const by={name:get("byName").value.trim().slice(0,24), place:get("byPlace").value.trim().slice(0,40)}
   try { localStorage.setItem("everyone:signature",JSON.stringify(by)) } catch { /* fine without storage */ }
@@ -316,7 +318,7 @@ document.querySelector(".signature").onsubmit=event=>{
     ()=>{ item.status="couldn’t send. saved in this browser only" },
   ).finally(()=>{
     persist()
-    if (collection[cycle(selected)]===item && !drawing) get("origin").textContent=mineLabel(item)
+    if (collection[cycle(selected)]===item && !drawing) get("stamp").textContent=mineLabel(item)
   })
 }
 get("cancel").onclick=()=>{pad.finish(); closeDrawing(false)}
@@ -368,11 +370,9 @@ async function pickGap(button) {
       if (drawing || fast || selected !== start || info.open !== fromAbout) return
       if (hasDrawing(m)) continue
       const minute = (localMinute() >= 720 ? 720 : 0) + m
-      if (fromAbout) {
-        info.close()
-        visit(minute)
-        get("draw").focus({preventScroll:true})
-      } else beginDrawing(minute)
+      // From about or from the corner, go straight to the drawing screen.
+      if (fromAbout) info.close()
+      beginDrawing(minute)
       return
     }
     get("drawRandom").hidden = true
@@ -568,7 +568,11 @@ async function load() {
       if(item?.mine && item.strokes?.length) collection[minute]=item
     } catch { /* The archive works even with browser storage disabled. */ }
   }
-  visit(localMinute())
+  // Open on the real time when someone drew it. Otherwise open on a random drawing
+  // rather than an empty minute, and stay there until the visitor moves.
+  const now = localMinute()
+  if (hasDrawing(now)) visit(now)
+  else randomDrawing()
   updateIcon(localMinute())
   get("drawRandom").disabled = false
   for (const example of examples) example.disabled = false

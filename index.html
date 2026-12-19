@@ -5,7 +5,8 @@
 <link rel="preload" href="./courier.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="./clock.css">
 <main id="clock">
-  <button id="drawRandom" class="quiet" aria-label="Draw a random missing minute" disabled>draw<span class="more" aria-hidden="true">a minute nobody’s drawn yet</span></button>
+  <button id="drawRandom" class="quiet" aria-label="Draw a random missing minute" disabled>draw<span class="more" aria-hidden="true">an unclaimed minute</span></button>
+  <button id="redraw" class="quiet" hidden>redraw</button>
   <button id="cancel" aria-keyshortcuts="Escape" hidden>back</button>
   <button id="about" class="quiet" aria-haspopup="dialog">about</button>
 
@@ -16,13 +17,14 @@
         <circle id="rim" cx="250" cy="250" r="200" fill="none" stroke="#d5d5d5" stroke-width="1" vector-effect="non-scaling-stroke"/>
       </svg>
       <div id="dial" aria-hidden="true"></div>
+      <div id="stamp" role="status"></div>
       <canvas id="face" width="1000" height="1000" hidden></canvas>
     </div>
     <div id="caption" hidden>
       <time id="shown"><span id="hm"></span><span id="seconds" aria-hidden="true"></span><span id="period"></span></time>
       <div id="credit" hidden>
         <div id="byline"></div>
-        <div class="line"><span id="origin"></span><button id="redraw" hidden>redraw</button></div>
+        <div class="line"><span id="origin"></span></div>
       </div>
       <div id="blank" hidden>
         <div class="invitation">
@@ -43,14 +45,12 @@
       <div class="feedback">
         <div class="noteroom"><p id="notice" class="note" aria-live="polite"></p></div>
         <div class="sendarea">
-          <button id="save" disabled>send it over →</button>
+          <button id="save" disabled>submit it →</button>
           <form class="signature" novalidate>
-            <p><span>a little more info</span> <small>(both optional)</small></p>
-            <label for="byName">name</label>
-            <input id="byName" maxlength="24" autocomplete="given-name" autocapitalize="words" placeholder="Hillary">
-            <label for="byPlace">location</label>
-            <input id="byPlace" maxlength="40" autocapitalize="words" placeholder="Stanford, CA">
-            <button id="send">send it over →</button>
+            <p><span>a bit more info</span> <small>(both optional)</small></p>
+            <div class="field"><label for="byName">name</label><input id="byName" maxlength="24" autocomplete="given-name" autocapitalize="words" placeholder="Hillary"></div>
+            <div class="field"><label for="byPlace">from</label><input id="byPlace" maxlength="40" autocapitalize="words" placeholder="Stanford, CA"></div>
+            <button id="send">submit it →</button>
           </form>
         </div>
       </div>
