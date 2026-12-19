@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Visitors can only add a drawing to the review queue. Nobody can read, change,
+    // or delete submissions from the browser; review happens with admin access.
+    match /submissions/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['minute', 'strokes', 'createdAt'])
+        && request.resource.data.minute is int
+        && request.resource.data.minute >= 0 && request.resource.data.minute < 720
+        && request.resource.data.strokes is string
+        && request.resource.data.strokes.size() > 10
+        && request.resource.data.strokes.size() < 60000
+        && request.resource.data.createdAt == request.time;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

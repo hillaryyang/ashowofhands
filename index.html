@@ -18,7 +18,7 @@
     <div id="blank" hidden>
       <time id="digital"></time>
       <div class="invitation">
-        <span>nobody got close enough :(</span>
+        <span>nobody got close enough, </span>
         <button id="draw" aria-label="but you can! draw this minute">but you can!</button>
       </div>
     </div>
@@ -44,13 +44,14 @@
 </main>
 <dialog id="info" aria-label="About the clock">
   <form method="dialog"><button aria-label="Close" class="close">close</button></form>
-  <p>In 2016, Google launched <a href="https://quickdraw.withgoogle.com/" target="_blank" rel="noopener">Quick, Draw!</a>, a game where you have 20 seconds to draw something while a neural network tries to guess what it is. One of the prompts was “clock,” but it was up to the players to decide what time their clock would depict!</p>
-  <p>I wondered if I could piece together a working clock from the <a href="https://quickdraw.withgoogle.com/data/clock" target="_blank" rel="noopener">120,536 clock drawings</a> Google released. This would take one drawing per minute for a 12-hour clock, or 12*60=720 unique sketches.</p>
-  <p><button class="oddword" data-odd="0">Some</button> <button class="oddword" data-odd="1">sketches</button> <button class="oddword" data-odd="2">were</button> <button class="oddword" data-odd="3">rather...</button> <button class="oddword" data-odd="4">interesting</button>, so a drawing was deemed reasonably clock-like if the hands were within 3° of any time.</p>
-  <p>Unfortunately, lots of (512) people drew <button class="oddword" data-threes>3:00</button>, while <button class="example" data-minute="270" disabled>4:30</button> got no love :( so only 283 of our times found matches. You’re welcome to fill in the gaps!</p>
+  <p>Back in 2016, Google launched <a href="https://quickdraw.withgoogle.com/" target="_blank" rel="noopener">Quick, Draw!</a>, a game where you have 20 seconds to draw something while a neural network tries to guess what it is. One of the prompts was “clock,” but Google didn't specify a time.</p>
+  <p>I wondered if I could piece together a working clock from the <a href="https://quickdraw.withgoogle.com/data/clock" target="_blank" rel="noopener">120,536 clock drawings</a> Google released. I'd only need one drawing for each minute on a 12-hour clock, so only 12*60 = 720 unique sketches. Not too hard, right?</p>
+  <p>Of course, <button class="oddword" data-odd="0">some</button> <button class="oddword" data-odd="1">sketches</button> <button class="oddword" data-odd="2">were</button> <button class="oddword" data-odd="3">rather...</button> <button class="oddword" data-odd="4">interesting</button>, so I settled for anything with two hands within 3° of a real time.</p>
+  <p>Unfortunately, folks really liked drawing <button class="oddword" data-threes>3 o'clock</button> (512 people, to be exact), and surprisingly, some times (like <button class="example" data-minute="270" disabled>4:30</button>) got not a single artist.</p>
+  <p> In the end, I found drawings for 283 of the 720 minutes, so our clock is functional for less than half the day :( I'd love to commission you to <button id="commission" class="example" disabled>fill in the rest</button>!</p>
   <details>
-    <summary>how to use the clock</summary>
-    <p>Tap a sketch to replay it. Pick random to see another drawing, or use the arrows on screen or on your keyboard to move one minute at a time. Hold space to fast-forward through drawings. Press Esc to come back to now.</p>
+    <summary> how use the clock</summary>
+    <p>Tap a sketch to replay, or use the arrows on screen or on your keyboard to move one minute at a time. Hold space to fast-forward through drawings. Press Esc to come back to now.</p>
   </details>
   <p class="source">Sketches from Google’s <a href="https://github.com/googlecreativelab/quickdraw-dataset" target="_blank" rel="noopener">Quick, Draw! dataset</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</p>
   <div id="peek" role="tooltip" hidden><div class="faces"></div><div class="where"></div></div>

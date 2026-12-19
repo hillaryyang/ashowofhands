@@ -200,14 +200,24 @@ face.onclick = () => {
   if (fast) stopFast()
   replay()
 }
-const examples = info.querySelectorAll("[data-minute]")
+// "fill in the rest" closes about and lands on a random minute nobody has drawn yet.
+get("commission").onclick = () => {
+  const gaps = []
+  for (let minute = 0; minute < 720; minute++) if (!collection[minute]) gaps.push(minute)
+  if (!gaps.length) return
+  info.close()
+  const halfDay = localMinute() >= 720 ? 720 : 0
+  visit(halfDay + gaps[Math.floor(Math.random() * gaps.length)])
+  get("draw").focus({preventScroll:true})
+}
+const examples = info.querySelectorAll("[data-minute], #commission")
 get("about").onclick = () => {
   if (fast) stopFast()
   for (const example of examples) example.disabled = drawing || !collection
   info.showModal()
   wake()
 }
-for (const example of examples) {
+for (const example of info.querySelectorAll("[data-minute]")) {
   example.onclick = () => {
     info.close()
     const halfDay = localMinute() >= 720 ? 720 : 0

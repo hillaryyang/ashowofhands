@@ -122,6 +122,7 @@ html, html body:has(#clock) {
   text-decoration: none;
   transition: transform .12s ease;
 }
+#clock #random { position: relative; top: 1px; }
 #prev:active { transform: translateX(-3px); }
 #next:active { transform: translateX(3px); }
 #clock #back {
@@ -190,7 +191,10 @@ dialog#info {
 #peek.many { width: 312px; }
 #peek .where { margin-top: 4px; font-size: 12px; color: #6a6a6a; }
 #info details { margin-top: 16px; font-size: 14px; }
-#info summary { cursor: pointer; }
+#info summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .45em; }
+#info summary::-webkit-details-marker { display: none; }
+#info summary::before { content: "▶"; font-size: .7em; line-height: 1; transform: translateY(-.05em); transition: transform .15s ease; }
+#info details[open] summary::before { transform: translateY(-.05em) rotate(90deg); }
 #info .source { font-size: 13px; color: #606060; }
 
 @media (max-width: 460px) {
