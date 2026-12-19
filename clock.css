@@ -52,7 +52,12 @@ html, html body:has(#clock) {
 
 #clock button:disabled { opacity: .36; cursor: default; }
 #clock button:enabled:hover, #info button:hover, #info a:hover { color: #1e43b1; }
-#clock :focus-visible, #info :focus-visible { outline: 1px dotted #222; outline-offset: 2px; }
+/* Keyboard focus shows as a heavier underline, never a box. */
+#clock :focus-visible, #info :focus-visible { outline: none; }
+#clock button:focus-visible, #info button:focus-visible, #info a:focus-visible, #info summary:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
 #clock #face:focus { outline: none; }
 #paper:has(#face:focus-visible) + #caption #shown {
   text-decoration: underline dotted #2143ab;
@@ -340,18 +345,24 @@ html, html body:has(#clock) {
 dialog#info {
   color: #171717;
   background: white;
-  width: min(760px,92vw);
+  width: min(850px,92vw);
   max-height: 90svh;
   margin: auto;
   border: 1.5px solid #151515;
   box-shadow: 6px 6px 0 #151515;
-  padding: 12px 34px 30px;
-  font-size: 15px;
+  padding: 14px 42px 36px;
+  font-size: 16.5px;
 }
 #info::backdrop { background: #fffE; }
 #info form { text-align: right; }
-#info .close { font-size: 13px; min-height: 28px; color: #6a6a6a; }
-#info p { margin-top: 14px; }
+#info .close { font-size: 14px; min-height: 28px; color: #6a6a6a; }
+#info p { margin-top: 16px; }
+/* The how-to names the keyboard on a computer and the on-screen arrows on a touch screen. */
+#info .touch { display: none; }
+@media (hover: none) {
+  #info .keys { display: none; }
+  #info .touch { display: inline; }
+}
 #info .example {
   display: inline;
   min-height: 0;
@@ -383,12 +394,12 @@ dialog#info {
 #peek canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; }
 #peek.many { width: 312px; }
 #peek .where { margin-top: 4px; font-size: 12px; color: #6a6a6a; }
-#info details { margin-top: 16px; font-size: 14px; }
+#info details { margin-top: 18px; font-size: 15px; }
 #info summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .45em; }
 #info summary::-webkit-details-marker { display: none; }
 #info summary::before { content: "▶"; font-size: .7em; line-height: 1; transform: translateY(-.05em); transition: transform .15s ease; }
 #info details[open] summary::before { transform: translateY(-.05em) rotate(90deg); }
-#info .source { font-size: 13px; color: #606060; }
+#info .source { font-size: 14px; color: #606060; }
 
 @media (max-width: 460px) {
   #clock :is(#drawRandom, #redraw, #cancel, #about) { font-size: 14px; margin-inline: 6px; }

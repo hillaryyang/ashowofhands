@@ -54,3 +54,14 @@ export async function approvedHour(hour) {
   }
   return minutes
 }
+
+// Which minutes have approved visitor drawings, and how many each: {"221": 2, …}.
+// One small read, so the page knows about them before fetching any drawings.
+export async function approvedIndex() {
+  const response = await fetch(`https://firestore.googleapis.com/v1/${database}/public/index?key=${key}`)
+  if (response.status === 404) return {}
+  if (!response.ok) throw new Error("approved index unavailable " + response.status)
+  const doc = await response.json()
+  return Object.fromEntries(Object.entries(doc.fields?.minutes?.mapValue?.fields || {})
+    .map(([minute, value]) => [minute, Number(value.integerValue)]))
+}

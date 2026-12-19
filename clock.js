@@ -1,5 +1,5 @@
 import {paint, sketchpad, evenly} from "./ink.js"
-import {submit, approvedHour} from "./queue.js"
+import {submit, approvedHour, approvedIndex} from "./queue.js"
 import {readHands} from "./hands.js"
 
 const get = id => document.getElementById(id)
@@ -236,7 +236,8 @@ function visit(minute) {
 }
 
 function randomDrawing() {
-  const minutes = Object.keys(collection).map(Number).filter(minute => minute !== cycle(selected))
+  const minutes = []
+  for (let minute = 0; minute < 720; minute++) if (hasDrawing(minute) && minute !== cycle(selected)) minutes.push(minute)
   const minute = minutes[Math.floor(Math.random() * minutes.length)]
   visit(selected - cycle(selected) + minute)
 }
@@ -557,6 +558,22 @@ function openDrawLink() {
 }
 window.addEventListener("hashchange",openDrawLink)
 
+// Find which minutes have approved visitor drawings, then fetch just those hours.
+async function loadApproved() {
+  const index = await approvedIndex()
+  const hours = new Set(Object.keys(index).filter(minute => index[minute] > 0).map(minute => Math.floor(minute/60)))
+  await Promise.all([...hours].map(hour => loadHour(hour)))
+  showFilled()
+}
+// The count in about: Quick, Draw! minutes plus minutes visitors have filled.
+function showFilled() {
+  let filled = 0
+  for (let minute = 0; minute < 720; minute++) {
+    if (collection[minute] ? !collection[minute].mine : approved[Math.floor(minute/60)]?.[minute]?.length) filled++
+  }
+  get("filled").textContent = filled
+}
+
 async function load() {
   const response=await fetch("./minutes.json")
   if (!response.ok) throw new Error("Sketch collection unavailable")
@@ -568,6 +585,10 @@ async function load() {
       if(item?.mine && item.strokes?.length) collection[minute]=item
     } catch { /* The archive works even with browser storage disabled. */ }
   }
+  // Approved visitor drawings count from the start, for the opening pick, "random", and
+  // fast-forward. Don't hold the page up for them for long.
+  await Promise.race([loadApproved().catch(() => {}), new Promise(done => setTimeout(done, 1500))])
+  showFilled()
   // Open on the real time when someone drew it. Otherwise open on a random drawing
   // rather than an empty minute, and stay there until the visitor moves.
   const now = localMinute()

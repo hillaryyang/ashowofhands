@@ -85,6 +85,17 @@ async function writeHour(hour, minutes) {
 
 // `edits` carries the name and place as you left them on the review page, so you can fix
 // or blank them before they go on the clock.
+// public/index lists which minutes have approved drawings and how many, so the site can
+// learn that in one small read. Keep it in step with the hour documents.
+async function syncIndex(hour, minutes) {
+  const doc = await firestore("GET", `${base}/public/index`)
+  const counts = Object.fromEntries(Object.entries(doc?.fields?.minutes?.mapValue?.fields || {}).map(([m, v]) => [m, Number(v.integerValue)]))
+  for (let m = hour*60; m < hour*60 + 60; m++) delete counts[m]
+  for (const [m, drawings] of Object.entries(minutes)) if (drawings.length) counts[m] = drawings.length
+  await firestore("PATCH", `${base}/public/index`, {fields: {minutes: {mapValue: {fields:
+    Object.fromEntries(Object.entries(counts).map(([m, n]) => [m, {integerValue: String(n)}]))}}}})
+}
+
 async function approve(id, edits = {}) {
   const doc = await firestore("GET", `${base}/submissions/${id}`)
   if (!doc) throw new Error("Already handled")
@@ -96,6 +107,7 @@ async function approve(id, edits = {}) {
     name: tidy(edits.name ?? doc.fields.name?.stringValue, 24), place: tidy(edits.place ?? doc.fields.place?.stringValue, 40),
   })
   await writeHour(hourOf(minute), minutes)
+  await syncIndex(hourOf(minute), minutes)
   await firestore("DELETE", `${base}/submissions/${id}`)
 }
 
@@ -113,6 +125,7 @@ async function unpublish(minute, index) {
   const minutes = await readHour(hourOf(minute))
   minutes[minute]?.splice(index, 1)
   await writeHour(hourOf(minute), minutes)
+  await syncIndex(hourOf(minute), minutes)
 }
 
 const types = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".ttf": "font/ttf"}
