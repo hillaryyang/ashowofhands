@@ -237,7 +237,7 @@ async function showPeek(word) {
   if (word.hasAttribute("data-threes")) {
     threes ??= loadJSON("./threes.json")
     items = await threes
-    caption = "a sampling of the 512"
+    caption = "a sampling"
   } else {
     oddities ??= loadJSON("./odd.json")
     const item = (await oddities)[word.dataset.odd]
@@ -296,7 +296,16 @@ for (const word of peekWords) {
 }
 info.addEventListener("scroll", hidePeek)
 
-info.onclose = () => { hidePeek(); wake() }
+// The about panel lives at #about, so reloading (or sharing the link) keeps it open.
+info.onclose = () => {
+  hidePeek()
+  if (location.hash === "#about") history.replaceState(null, "", location.pathname + location.search)
+  wake()
+}
+info.addEventListener("toggle", () => {
+  if (info.open && location.hash !== "#about") history.replaceState(null, "", "#about")
+})
+if (location.hash === "#about") get("about").click()
 info.addEventListener("click",event => {
   if (event.target !== info) return
   const rect = info.getBoundingClientRect()
