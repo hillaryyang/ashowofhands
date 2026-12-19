@@ -26,11 +26,11 @@ let fast = null
 let priorLive = true
 let savedMinute
 
-// The tab icon always shows the real time. Minutes nobody drew fall back to a 10:10 doodle.
+// The tab icon always shows the real time. Minutes nobody drew fall back to the 12:00 doodle.
 const icon = document.createElement("canvas")
 icon.width = icon.height = 64
 const iconLink = document.querySelector("link[rel=icon]")
-const fallbackMinute = 610
+const fallbackMinute = 0
 let iconMinute
 function updateIcon(minute) {
   if (!collection || minute === iconMinute) return
@@ -38,6 +38,14 @@ function updateIcon(minute) {
   const item = collection[cycle(minute)] ?? collection[fallbackMinute]
   if (!item) return
   paint(icon, item.strokes, Infinity, .075)
+  // A paper-white disc behind the ink keeps it visible on dark or colored tab bars.
+  const ctx = icon.getContext("2d")
+  ctx.globalCompositeOperation = "destination-over"
+  ctx.fillStyle = "#fff"
+  ctx.beginPath()
+  ctx.arc(32, 32, 32, 0, Math.PI*2)
+  ctx.fill()
+  ctx.globalCompositeOperation = "source-over"
   iconLink.href = icon.toDataURL("image/png")
 }
 
