@@ -146,11 +146,12 @@ html, html body:has(#clock) {
 dialog#info {
   color: #171717;
   background: white;
-  width: min(475px,94vw);
+  width: min(760px,92vw);
   max-height: 90svh;
   margin: auto;
-  border: 1px solid;
-  padding: 12px 26px 26px;
+  border: 1.5px solid #151515;
+  box-shadow: 6px 6px 0 #151515;
+  padding: 12px 34px 30px;
   font-size: 15px;
 }
 #info::backdrop { background: #fffE; }

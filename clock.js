@@ -229,6 +229,11 @@ for (const event of ["pointermove","pointerdown","focusin"]) {
 }
 window.addEventListener("keydown",event => {
   wake()
+  if (drawing && (event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+    event.preventDefault()
+    pad.undo()
+    return
+  }
   if (info.open || !collection || event.ctrlKey || event.altKey || event.metaKey) return
   if (drawing) {
     if (event.key==="Escape") get("cancel").click()
