@@ -27,27 +27,22 @@ let priorLive = true
 let savedMinute
 
 // The tab icon always shows the real time. Minutes nobody drew fall back to the 12:00 doodle.
+// Pages can't see the tab bar's color, so dark mode stands in for it: light ink there, dark ink otherwise.
 const icon = document.createElement("canvas")
 icon.width = icon.height = 64
 const iconLink = document.querySelector("link[rel=icon]")
 const fallbackMinute = 0
+const darkMode = matchMedia("(prefers-color-scheme: dark)")
 let iconMinute
 function updateIcon(minute) {
   if (!collection || minute === iconMinute) return
   iconMinute = minute
   const item = collection[cycle(minute)] ?? collection[fallbackMinute]
   if (!item) return
-  paint(icon, item.strokes, Infinity, .075)
-  // A paper-white disc behind the ink keeps it visible on dark or colored tab bars.
-  const ctx = icon.getContext("2d")
-  ctx.globalCompositeOperation = "destination-over"
-  ctx.fillStyle = "#fff"
-  ctx.beginPath()
-  ctx.arc(32, 32, 32, 0, Math.PI*2)
-  ctx.fill()
-  ctx.globalCompositeOperation = "source-over"
+  paint(icon, item.strokes, Infinity, .075, darkMode.matches ? "#f4f1ea" : "#211f1b")
   iconLink.href = icon.toDataURL("image/png")
 }
+darkMode.addEventListener("change", () => { iconMinute = null; tick() })
 
 const pad = sketchpad(face, strokes => {
   get("undo").disabled = !strokes.length

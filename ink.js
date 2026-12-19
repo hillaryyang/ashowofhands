@@ -1,5 +1,5 @@
 // Quick, Draw! stores each stroke as three parallel arrays of x, y and milliseconds.
-export function paint(canvas, strokes, until = Infinity, weight) {
+export function paint(canvas, strokes, until = Infinity, weight, ink = "#211f1b") {
   const ctx = canvas.getContext("2d")
   const size = canvas.width
   ctx.clearRect(0, 0, size, size)
@@ -20,7 +20,7 @@ export function paint(canvas, strokes, until = Infinity, weight) {
   ctx.scale(scale, scale)
   ctx.translate(-(left+right)/2, -(top+bottom)/2)
   ctx.lineJoin = ctx.lineCap = "round"
-  ctx.strokeStyle = "#211f1b"
+  ctx.strokeStyle = ink
   ctx.lineWidth = size * (weight ?? (size < 300 ? .031 : .013)) / scale
   for (const [xs, ys, times] of strokes) {
     if (times[0] > until) break
