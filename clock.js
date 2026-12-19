@@ -211,8 +211,20 @@ const mineLabel = item => !item.status ? "saved in this browser only"
   : item.status === "waiting for review" ? "pending review" // saved before the wording changed
   : item.status
 
+// When the page opens on a random drawing because nobody drew the real minute, `arrival`
+// holds the minute it landed on. A small invitation to draw the real minute shows under the
+// caption until the visitor moves.
+let arrival = null
+function showArrival() {
+  const now = localMinute()
+  if (arrival !== null && (selected !== arrival || drawing || hasDrawing(now))) arrival = null
+  get("arrival").hidden = arrival === null
+  if (arrival !== null) get("missed").textContent = `nobody’s drawn ${label(now)},`
+}
+get("drawNow").onclick = () => beginDrawing(localMinute())
 function render() {
   if (!collection || drawing) return
+  showArrival()
   cancelAnimationFrame(frame)
   const item = shownItem = itemFor(selected)
   get("loading").hidden = true
@@ -628,6 +640,7 @@ function showSeconds() {
 function tick() {
   showSeconds()
   if (!collection) return
+  if (arrival !== null) showArrival()
   const minute = localMinute()
   updateIcon(minute)
   if (drawing) return
@@ -684,7 +697,10 @@ async function load() {
   // rather than an empty minute, and stay there until the visitor moves.
   const now = localMinute()
   if (hasDrawing(now)) visit(now)
-  else randomDrawing()
+  else {
+    randomDrawing()
+    if (!drawing) { arrival = selected; showArrival() }
+  }
   updateIcon(localMinute())
   get("drawRandom").disabled = false
   for (const example of examples) example.disabled = false
