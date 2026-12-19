@@ -346,42 +346,69 @@ function closeDrawing(saved) {
 const touchScreen = matchMedia("(hover: none)")
 get("save").onclick=()=>{
   clock.classList.add("signing")
-  // On a phone the keyboard stays down until a field is tapped: both fields are optional.
+  // On phones, only open the keyboard if they actually want to add a name.
   if (!touchScreen.matches) get("byName").focus({preventScroll:true})
 }
-// Typing a name on a phone: everything slides up so the card sits in the top half of the
-// screen, clear of any keyboard, and slides back when the keyboard goes away. This doesn't
-// rely on the browser reporting the keyboard's size, which phones do differently.
+
 const card = document.querySelector(".signature")
+const paper = get("paper")
 let lifted = 0
-function liftCard() {
-  if (!clock.classList.contains("typing")) return
-  const bottom = card.getBoundingClientRect().bottom + lifted // where it sits when nothing is lifted
-  lifted = Math.max(0, Math.ceil(bottom + 12 - innerHeight * .5))
-  clock.style.transform = lifted ? `translateY(${-lifted}px)` : ""
+let layoutWidth = 0
+let positionFrame, settleTimer, keyboardTimer
+
+// Some keyboards resize the page, others pan a smaller visible window over it.
+// Measure what is still covered *after* the browser has moved the page.
+function fitCard() {
+  const view = window.visualViewport
+  if (layoutWidth !== innerWidth) {
+    // A rotation needs a new layout, unlike a height-only keyboard resize.
+    clock.style.minHeight = paper.style.width = ""
+    layoutWidth = innerWidth
+  }
+  const visibleBottom = view ? view.offsetTop + view.height : innerHeight
+  const originalBottom = card.getBoundingClientRect().bottom + lifted
+  lifted = Math.max(0, Math.ceil(originalBottom + 12 - visibleBottom))
+  clock.style.transform = lifted ? `translateY(-${lifted}px)` : ""
+}
+function scheduleFit() {
+  cancelAnimationFrame(positionFrame)
+  positionFrame = requestAnimationFrame(fitCard)
 }
 function settleCard() {
+  clearTimeout(settleTimer)
+  clearTimeout(keyboardTimer)
+  cancelAnimationFrame(positionFrame)
+  for (const target of [window, window.visualViewport]) {
+    target?.removeEventListener("resize", scheduleFit)
+    target?.removeEventListener("scroll", scheduleFit)
+  }
   clock.classList.remove("typing")
   lifted = 0
-  clock.style.transform = ""
-  scrollTo(0, 0)
+  clock.style.transform = clock.style.minHeight = paper.style.width = ""
 }
 card.addEventListener("focusin", event => {
-  if (!touchScreen.matches || !event.target.matches("input")) return
+  if (event.target !== get("byName") || !touchScreen.matches) return
+  clearTimeout(settleTimer)
+  if (clock.classList.contains("typing")) return
+  // Keep the original canvas size even when the keyboard changes viewport units.
+  layoutWidth = innerWidth
+  clock.style.minHeight = clock.getBoundingClientRect().height + "px"
+  paper.style.width = paper.getBoundingClientRect().width + "px"
   clock.classList.add("typing")
-  liftCard()
+  for (const target of [window, window.visualViewport]) {
+    target?.addEventListener("resize", scheduleFit)
+    target?.addEventListener("scroll", scheduleFit)
+  }
+  scheduleFit()
+  // Safari can finish its automatic scroll after the last viewport event.
+  keyboardTimer = setTimeout(scheduleFit, 450)
 })
-card.addEventListener("focusout", () => {
-  // Wait a moment: a tap on send may be landing.
-  setTimeout(() => {
-    if (card.contains(document.activeElement) && document.activeElement.matches("input")) return
-    settleCard()
-  }, 400)
+card.addEventListener("focusout", event => {
+  if (event.target !== get("byName") || !clock.classList.contains("typing")) return
+  // Keep submit under the finger between pointerdown and click.
+  settleTimer = setTimeout(settleCard, 350)
 })
-document.addEventListener("touchmove", event => {
-  if (clock.classList.contains("typing")) event.preventDefault()
-}, {passive: false})
-document.querySelector(".signature").onsubmit=event=>{
+card.onsubmit=event=>{
   event.preventDefault()
   // Only a real sketch with the card open can be sent.
   if (get("save").disabled || !clock.classList.contains("signing") || !clock.classList.contains("sketched")) return

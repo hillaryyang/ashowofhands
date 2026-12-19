@@ -521,8 +521,6 @@ dialog#info {
   #clock #save, #clock #send { font-size: 18px; }
 }
 @media (hover: none) {
-  /* The slide up and down while typing a name. */
-  #clock { transition: transform .18s ease; }
   /* iPhones zoom the page when a field's text is under 16px. */
   #clock .signature input { font-size: 16px; }
 }
