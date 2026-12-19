@@ -237,7 +237,7 @@ async function showPeek(word) {
   if (word.hasAttribute("data-threes")) {
     threes ??= loadJSON("./threes.json")
     items = await threes
-    caption = "a few of the 512"
+    caption = "a sampling of the 512"
   } else {
     oddities ??= loadJSON("./odd.json")
     const item = (await oddities)[word.dataset.odd]
