@@ -439,7 +439,11 @@ dialog#info {
 
 @media (max-width: 460px) {
   #clock :is(#drawRandom, #redraw, #cancel, #about) { margin-inline: 6px; }
-  .invitation { flex-direction: column; }
+  /* The invitation on an empty minute: two lines, close together, in bigger type. The
+     button keeps a finger-sized tap area without pushing the lines apart. */
+  .invitation { flex-direction: column; font-size: 21px; line-height: 1.35; }
+  #clock #draw { min-height: 0; position: relative; }
+  #clock #draw::after { content: ""; position: absolute; inset: -6px -24px -14px; }
 }
 
 @media (max-height: 490px) and (min-width: 520px) {
