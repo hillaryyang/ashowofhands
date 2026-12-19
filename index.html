@@ -46,13 +46,13 @@
   <form method="dialog"><button aria-label="Close" class="close">close</button></form>
   <p>In 2016, Google launched <a href="https://quickdraw.withgoogle.com/" target="_blank" rel="noopener">Quick, Draw!</a>, a game where you have 20 seconds to draw something while a neural network tries to guess what it is. One of the prompts was “clock,” but it was up to the players to decide what time their clock would depict!</p>
   <p>I wondered if I could piece together a working clock from the <a href="https://quickdraw.withgoogle.com/data/clock" target="_blank" rel="noopener">120,536 clock drawings</a> Google released. This would take one drawing per minute for a 12-hour clock, or 12*60=720 unique sketches.</p>
-  <p>Some sketches were rather... interesting, so a drawing was deemed reasonably clock-like if the hands were within 3° of any time.</p>
-  <p>Unfortunately, lots of (512) people drew <button class="example" data-minute="180" disabled>3:00</button>, while <button class="example" data-minute="270" disabled>4:30</button> :( so <p></p>
-  <p>And unfortunately, only 283 of the 720 minutes found matches. You’re welcome to fill in the gaps! Your drawings stay in this browser and show up twice a day.</p>
+  <p><button class="oddword" data-odd="0">Some</button> <button class="oddword" data-odd="1">sketches</button> <button class="oddword" data-odd="2">were</button> <button class="oddword" data-odd="3">rather...</button> <button class="oddword" data-odd="4">interesting</button>, so a drawing was deemed reasonably clock-like if the hands were within 3° of any time.</p>
+  <p>Unfortunately, lots of (512) people drew <button class="oddword" data-threes>3:00</button>, while <button class="example" data-minute="270" disabled>4:30</button> got no love :( so only 283 of our times found matches. You’re welcome to fill in the gaps!</p>
   <details>
     <summary>how to use the clock</summary>
     <p>Tap a sketch to replay it. Pick random to see another drawing, or use the arrows on screen or on your keyboard to move one minute at a time. Hold space to fast-forward through drawings. Press Esc to come back to now.</p>
   </details>
   <p class="source">Sketches from Google’s <a href="https://github.com/googlecreativelab/quickdraw-dataset" target="_blank" rel="noopener">Quick, Draw! dataset</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Scaled to fit and replayed at a different speed.</p>
+  <div id="peek" role="tooltip" hidden><div class="faces"></div><div class="where"></div></div>
 </dialog>
 <script type="module" src="./clock.js"></script>

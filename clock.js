@@ -216,7 +216,87 @@ for (const example of examples) {
     target.focus({preventScroll:true})
   }
 }
-info.onclose = wake
+// Hover popups in about. "Some sketches were rather... interesting" peeks at a drawing the game
+// couldn't recognize, one per word; 3:00 shows a grid of the many ways people drew it.
+const peek = get("peek")
+const peekFaces = peek.querySelector(".faces")
+const peekWords = info.querySelectorAll(".oddword")
+const loadJSON = path => fetch(path).then(r => r.json())
+let oddities, threes
+let peekFrame
+let peekWord
+function placePeek(word) {
+  const box = word.getBoundingClientRect()
+  const left = Math.min(Math.max(8, box.left + box.width/2 - peek.offsetWidth/2), innerWidth - peek.offsetWidth - 8)
+  const above = box.top - peek.offsetHeight - 10
+  peek.style.left = left + "px"
+  peek.style.top = (above > 8 ? above : box.bottom + 10) + "px"
+}
+async function showPeek(word) {
+  let items, caption
+  if (word.hasAttribute("data-threes")) {
+    threes ??= loadJSON("./threes.json")
+    items = await threes
+    caption = "a few of the 512"
+  } else {
+    oddities ??= loadJSON("./odd.json")
+    const item = (await oddities)[word.dataset.odd]
+    if (!item) return
+    items = [item]
+    const country = item.country ? regions.of(item.country)+", " : ""
+    caption = (country + dateFormat.format(new Date(item.date))).toLowerCase()
+  }
+  for (const other of peekWords) other.setAttribute("aria-expanded", other === word)
+  peekWord = word
+  const columns = items.length > 1 ? 4 : 1
+  peek.classList.toggle("many", items.length > 1)
+  peek.style.setProperty("--columns", columns)
+  peekFaces.replaceChildren(...items.map(() => {
+    const canvas = document.createElement("canvas")
+    canvas.width = canvas.height = items.length > 1 ? 160 : 320
+    return canvas
+  }))
+  peek.querySelector(".where").textContent = caption
+  peek.hidden = false
+  placePeek(word)
+  cancelAnimationFrame(peekFrame)
+  const canvases = [...peekFaces.children]
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    items.forEach((item, i) => paint(canvases[i], item.strokes))
+    return
+  }
+  const lasts = items.map(item => item.strokes.at(-1)[2].at(-1))
+  const durations = lasts.map(last => Math.min(2200, Math.max(700, last*.5)))
+  const start = performance.now()
+  const step = now => {
+    const elapsed = Math.max(now - start, 0)
+    items.forEach((item, i) => {
+      paint(canvases[i], item.strokes, elapsed >= durations[i] ? Infinity : lasts[i]*elapsed/durations[i], items.length > 1 ? .03 : undefined)
+    })
+    if (durations.some(d => elapsed < d)) peekFrame = requestAnimationFrame(step)
+  }
+  peekFrame = requestAnimationFrame(step)
+}
+function hidePeek() {
+  cancelAnimationFrame(peekFrame)
+  peek.hidden = true
+  peekWord = null
+  for (const word of peekWords) word.setAttribute("aria-expanded", false)
+}
+for (const word of peekWords) {
+  word.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") showPeek(word) })
+  word.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hidePeek() })
+  word.addEventListener("click", e => {
+    e.preventDefault()
+    if (peekWord === word && e.pointerType !== "mouse") hidePeek()
+    else showPeek(word)
+  })
+  word.addEventListener("keyup", e => { if (e.key === "Tab") showPeek(word) })
+  word.addEventListener("blur", hidePeek)
+}
+info.addEventListener("scroll", hidePeek)
+
+info.onclose = () => { hidePeek(); wake() }
 info.addEventListener("click",event => {
   if (event.target !== info) return
   const rect = info.getBoundingClientRect()

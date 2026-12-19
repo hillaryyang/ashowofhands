@@ -163,9 +163,32 @@ dialog#info {
   min-height: 0;
   padding: 0;
   vertical-align: baseline;
-  color: #2143ab;
 }
 #info .example:disabled { color: inherit; text-decoration: none; cursor: default; }
+#info .oddword {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  vertical-align: baseline;
+  text-decoration-style: dotted;
+}
+#info .oddword:hover, #info .oddword[aria-expanded="true"] { color: inherit; text-decoration-style: solid; }
+#peek {
+  position: fixed;
+  margin: 0;
+  width: 168px;
+  padding: 10px 10px 8px;
+  background: white;
+  border: 1.5px solid #151515;
+  box-shadow: 4px 4px 0 #151515;
+  text-align: center;
+  pointer-events: none;
+}
+#peek[hidden] { display: none; }
+#peek .faces { display: grid; grid-template-columns: repeat(var(--columns, 1), 1fr); gap: 4px; }
+#peek canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+#peek.many { width: 312px; }
+#peek .where { margin-top: 4px; font-size: 12px; color: #6a6a6a; }
 #info details { margin-top: 16px; font-size: 14px; }
 #info summary { cursor: pointer; }
 #info .source { font-size: 13px; color: #606060; }
