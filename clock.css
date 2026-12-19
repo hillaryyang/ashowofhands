@@ -21,6 +21,10 @@ html, html body:has(#clock) {
 }
 
 #clock [hidden] { display: none; }
+/* Reloading mid-sketch: nothing shows until the drawing screen is back (a moment later),
+   so the clock never flashes in between. It shows anyway after two seconds, just in case. */
+html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
+@keyframes reveal { to { visibility: visible; } }
 
 #clock {
   min-height: 100svh;
@@ -464,7 +468,7 @@ dialog#info {
   #clock.drawing { grid-template-rows: 44px 1fr; }
   #clock.drawing #stage { flex-direction: column; gap: 10px; text-align: center; }
   /* The drawing space is as big as the screen allows. */
-  .drawing #paper { width: clamp(150px, calc(100svh - 420px), calc(100vw - 20px)); }
+  .drawing #paper { width: clamp(150px, calc(100svh - 387px), calc(100vw - 20px)); }
   #tools { display: contents; }
   .prompt { order: -1; }
   .buttons, .feedback { width: min(358px, 92vw); }
@@ -500,6 +504,8 @@ dialog#info {
   #clock #save, #clock #send { font-size: 18px; }
 }
 @media (hover: none) {
+  /* The slide up and down while typing a name. */
+  #clock { transition: transform .18s ease; }
   /* iPhones zoom the page when a field's text is under 16px. */
   #clock .signature input { font-size: 16px; }
 }

@@ -96,7 +96,7 @@ function drawingNote(guess, strokes) {
       ? pick("this looks like " + read + ". a little early!", "i’m getting " + read + ". give it " + off + " " + unit)
       : pick("this looks like " + read + ". a little late!", read + ". running tardy?", read + ". was it the traffic?")
   }
-  return pick("well, it'd right at " + read,
+  return pick("well, it'd be right at " + read,
               "a perfectly good " + read + ", unfortunately")
 }
 
@@ -138,10 +138,29 @@ function loadHour(hour) {
   if (approved[hour]) return Promise.resolve(approved[hour])
   return pendingHours[hour] ??= approvedHour(hour).then(minutes => {
     approved[hour] = minutes
+    settlePending(hour, minutes)
     const current = cycle(selected)
     if (!collection[current] && minutes[current]?.length) render()
     return minutes
   }).finally(() => { delete pendingHours[hour] })
+}
+// Your own drawing shows as "pending review" from a copy kept in this browser. Once it has
+// been approved it is in the public set, so the private copy goes away and you see what
+// everyone else sees.
+const lines = strokes => JSON.stringify(strokes.map(([xs, ys]) => [xs, ys]))
+function settlePending(hour, minutes) {
+  if (!collection) return
+  let settled = false
+  for (let minute = hour * 60; minute < hour * 60 + 60; minute++) {
+    const own = collection[minute]
+    if (!own?.mine || !minutes[minute]?.length) continue
+    const mine = lines(own.strokes)
+    if (!minutes[minute].some(item => lines(item.strokes) === mine)) continue
+    delete collection[minute]
+    try { localStorage.removeItem(storageKey(minute)) } catch { /* fine without storage */ }
+    settled = true
+  }
+  if (settled) { showFilled(); render() }
 }
 let shownItem
 function itemFor(minute) {
@@ -295,7 +314,6 @@ function beginDrawing(minute = selected) {
   try {
     const last = JSON.parse(localStorage.getItem("everyone:signature")) || {}
     get("byName").value = last.name || ""
-    get("byPlace").value = last.place || ""
   } catch { /* fine without storage */ }
   pad.begin()
   get("target").focus({preventScroll:true})
@@ -311,7 +329,7 @@ function closeDrawing(saved) {
   visit(saved ? savedMinute : priorLive ? localMinute() : selected)
 }
 
-// Pressing send opens a small card asking for a name and location. The card's own
+// Pressing send opens a small card asking for a first name (optional). The card's own
 // button does the sending.
 const touchScreen = matchMedia("(hover: none)")
 get("save").onclick=()=>{
@@ -319,36 +337,35 @@ get("save").onclick=()=>{
   // On a phone the keyboard stays down until a field is tapped: both fields are optional.
   if (!touchScreen.matches) get("byName").focus({preventScroll:true})
 }
-// Typing a name on a phone: the page slides up just enough to keep the whole card above
-// the keyboard, and slides back when the keyboard goes away. The page gets exactly that
-// much room to scroll and no more, and a finger can't drag it further while typing.
+// Typing a name on a phone: everything slides up so the card sits in the top half of the
+// screen, clear of any keyboard, and slides back when the keyboard goes away. This doesn't
+// rely on the browser reporting the keyboard's size, which phones do differently.
 const card = document.querySelector(".signature")
+let lifted = 0
 function liftCard() {
   if (!clock.classList.contains("typing")) return
-  const view = window.visualViewport
-  const visibleBottom = view ? view.offsetTop + view.height : innerHeight * .55
-  const hidden = Math.max(0, Math.ceil(scrollY + card.getBoundingClientRect().bottom + 14 - visibleBottom))
-  clock.style.marginBottom = hidden + "px"
-  scrollTo({top: hidden, behavior: "smooth"})
+  const bottom = card.getBoundingClientRect().bottom + lifted // where it sits when nothing is lifted
+  lifted = Math.max(0, Math.ceil(bottom + 12 - innerHeight * .5))
+  clock.style.transform = lifted ? `translateY(${-lifted}px)` : ""
 }
 function settleCard() {
   clock.classList.remove("typing")
-  clock.style.marginBottom = ""
-  scrollTo({top: 0, behavior: "smooth"})
+  lifted = 0
+  clock.style.transform = ""
+  scrollTo(0, 0)
 }
 card.addEventListener("focusin", event => {
   if (!touchScreen.matches || !event.target.matches("input")) return
   clock.classList.add("typing")
-  setTimeout(liftCard, 350) // after the keyboard has come up
+  liftCard()
 })
 card.addEventListener("focusout", () => {
-  // Wait a moment: the focus may be moving to the other field, or a tap on send may be landing.
+  // Wait a moment: a tap on send may be landing.
   setTimeout(() => {
     if (card.contains(document.activeElement) && document.activeElement.matches("input")) return
     settleCard()
   }, 400)
 })
-window.visualViewport?.addEventListener("resize", liftCard)
 document.addEventListener("touchmove", event => {
   if (clock.classList.contains("typing")) event.preventDefault()
 }, {passive: false})
@@ -357,7 +374,7 @@ document.querySelector(".signature").onsubmit=event=>{
   // Only a real sketch with the card open can be sent.
   if (get("save").disabled || !clock.classList.contains("signing") || !clock.classList.contains("sketched")) return
   const minute=cycle(savedMinute)
-  const by={name:get("byName").value.trim().slice(0,24), place:get("byPlace").value.trim().slice(0,40)}
+  const by={name:get("byName").value.trim().slice(0,24)}
   try { localStorage.setItem("everyone:signature",JSON.stringify(by)) } catch { /* fine without storage */ }
   const item={mine:true,strokes:pad.finish(),status:"sending…",...by}
   collection[minute]=item
@@ -671,20 +688,22 @@ async function load() {
   updateIcon(localMinute())
   get("drawRandom").disabled = false
   for (const example of examples) example.disabled = false
-  // Back to a sketch that was in progress before a reload.
-  try {
-    const kept = JSON.parse(sessionStorage.getItem(sketchKey))
-    if (Number.isInteger(kept?.minute)) {
-      await loadHour(Math.floor(cycle(kept.minute) / 60)).catch(() => {})
-      if (info.open) info.close()
-      visit(kept.minute)
-      beginDrawing(kept.minute)
-      pad.restore(kept.strokes)
-      return
-    }
-  } catch { /* fine without storage */ }
+  // A sketch resumed after a reload is already on screen; leaving it goes back to
+  // whatever the clock would have opened on.
+  if (drawing) { priorLive = live; return }
   openDrawLink()
 }
+// Back to a sketch that was in progress before a reload, straight away, without waiting
+// for the drawings to load or showing the clock first.
+try {
+  const kept = JSON.parse(sessionStorage.getItem(sketchKey))
+  if (Number.isInteger(kept?.minute)) {
+    get("loading").hidden = true
+    beginDrawing(kept.minute)
+    pad.restore(kept.strokes)
+  }
+} catch { /* fine without storage */ }
+document.documentElement.classList.remove("resuming")
 load().catch(()=>{
   get("loading").textContent="The sketches couldn’t load. Reload to try again."
 })
