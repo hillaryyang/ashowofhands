@@ -26,6 +26,21 @@ let fast = null
 let priorLive = true
 let savedMinute
 
+// The tab icon always shows the real time. Minutes nobody drew fall back to a 10:10 doodle.
+const icon = document.createElement("canvas")
+icon.width = icon.height = 64
+const iconLink = document.querySelector("link[rel=icon]")
+const fallbackMinute = 610
+let iconMinute
+function updateIcon(minute) {
+  if (!collection || minute === iconMinute) return
+  iconMinute = minute
+  const item = collection[cycle(minute)] ?? collection[fallbackMinute]
+  if (!item) return
+  paint(icon, item.strokes, Infinity, .075)
+  iconLink.href = icon.toDataURL("image/png")
+}
+
 const pad = sketchpad(face, strokes => {
   get("undo").disabled = !strokes.length
   get("save").disabled = !strokes.some(([xs]) => xs.length>=3)
@@ -166,6 +181,8 @@ get("save").onclick=()=>{
     persisted=false
   }
   closeDrawing(true)
+  iconMinute = null
+  tick()
   if (!persisted) get("origin").textContent="Storage full or unavailable. Saved for this visit only."
 }
 get("cancel").onclick=()=>{pad.finish(); closeDrawing(false)}
@@ -230,8 +247,10 @@ window.addEventListener("keyup",event => {
 window.addEventListener("blur",() => { if (fast) stopFast() })
 
 function tick() {
-  if (drawing || !collection) return
+  if (!collection) return
   const minute = localMinute()
+  updateIcon(minute)
+  if (drawing) return
   if (!live && minute === selected) {
     updateLiveState(minute)
   } else if (live && minute !== selected) {
@@ -254,6 +273,7 @@ async function load() {
     } catch { /* The archive works even with browser storage disabled. */ }
   }
   visit(localMinute())
+  updateIcon(localMinute())
   for (const example of examples) example.disabled = false
 }
 load().catch(()=>{
