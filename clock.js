@@ -41,13 +41,14 @@ function forgetSketch() {
   try { sessionStorage.removeItem(sketchKey) } catch { /* fine without storage */ }
 }
 const pad = sketchpad(face, (strokes, canRestore = false, inStroke = false) => {
-  // Any change to the sketch (a new stroke, undo, clear) puts the name card away.
+  // Dismiss the keyboard on edits without discarding the artist's name.
+  if (document.activeElement === get("byName")) get("byName").blur()
   clock.classList.remove("signing"); if (clock.classList.contains("typing")) settleCard()
   if (!inStroke) rememberSketch(strokes)
   get("undo").disabled = inStroke || (!strokes.length && !canRestore)
   get("clear").disabled = inStroke || !strokes.length
   if (inStroke) {
-    get("save").disabled = true
+    get("save").disabled = get("send").disabled = true
     return
   }
   updateFeedback(strokes)
@@ -80,7 +81,7 @@ function drawingNote(guess, strokes) {
 
 function updateFeedback(strokes) {
   const guess = readHands(strokes, savedMinute)
-  get("save").disabled = !strokes.some(([xs]) => xs.length>=3)
+  get("save").disabled = get("send").disabled = !strokes.some(([xs]) => xs.length>=3)
   clock.classList.toggle("sketched", !get("save").disabled)
   const override = !get("save").disabled && !guess.matches
   get("target").textContent = "draw " + label(savedMinute)
@@ -323,8 +324,7 @@ function closeDrawing(saved) {
   visit(saved ? savedMinute : priorLive ? localMinute() : selected)
 }
 
-// Pressing send opens a small card asking for a first name (optional). The card's own
-// button does the sending.
+// Desktop opens the signature card separately. Phones show it under the sketch.
 const touchScreen = matchMedia("(hover: none)")
 get("save").onclick=()=>{
   clock.classList.add("signing")
@@ -392,8 +392,7 @@ card.addEventListener("focusout", event => {
 })
 card.onsubmit=event=>{
   event.preventDefault()
-  // Only a real sketch with the card open can be sent.
-  if (get("save").disabled || !clock.classList.contains("signing") || !clock.classList.contains("sketched")) return
+  if (!drawing || !collection || get("send").disabled || getComputedStyle(card).visibility !== "visible") return
   const minute=cycle(savedMinute)
   const by={name:get("byName").value.trim().slice(0,24)}
   try { localStorage.setItem("everyone:signature",JSON.stringify(by)) } catch { /* fine without storage */ }

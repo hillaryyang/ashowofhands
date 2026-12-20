@@ -13,7 +13,7 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=2">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preload" href="./courier.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="./clock.css?v=layout9">
+<link rel="stylesheet" href="./clock.css?v=layout10">
 <script>try{if(sessionStorage.getItem("everyone:sketching"))document.documentElement.classList.add("resuming")}catch(e){}</script>
 <main id="clock">
   <button id="drawRandom" class="quiet" aria-label="Draw a random missing minute" disabled>draw<span class="more" aria-hidden="true">an unclaimed minute</span></button>
@@ -58,7 +58,10 @@
         <div class="sendarea">
           <button id="save" disabled>submit it →</button>
           <form class="signature" novalidate>
-            <div class="field"><input id="byName" aria-label="First name (optional)" maxlength="24" autocomplete="given-name" autocapitalize="words" placeholder="first name (optional)"></div>
+            <div class="field">
+              <label for="byName">drawn by</label>
+              <input id="byName" aria-label="First name (optional)" maxlength="24" autocomplete="given-name" autocapitalize="words" placeholder="first name (optional)">
+            </div>
             <button id="send">submit it →</button>
           </form>
         </div>
@@ -109,5 +112,5 @@
   <p class="source">Sketches from Google’s <a href="https://github.com/googlecreativelab/quickdraw-dataset" target="_blank" rel="noopener">Quick, Draw! dataset</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</p>
   <div id="peek" role="tooltip" hidden><div class="faces"></div><div class="where"></div></div>
 </dialog>
-<script type="module" src="./clock.js?v=at16"></script>
+<script type="module" src="./clock.js?v=at18"></script>
 <script data-goatcounter="https://ashowofhands.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
