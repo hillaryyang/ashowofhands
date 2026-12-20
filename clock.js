@@ -748,8 +748,6 @@ function showFilled() {
     if (collection[minute] ? !collection[minute].mine : approved[Math.floor(minute/60)]?.[minute]?.length) filled++
   }
   get("filled").textContent = filled
-  // The welcome card shows the same count, but never changes while it is open.
-  if (!intro.open) get("introFilled").textContent = filled
 }
 
 async function load() {
