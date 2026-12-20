@@ -13,7 +13,7 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preload" href="./courier.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="./clock.css?v=keyboard2">
+<link rel="stylesheet" href="./clock.css?v=intro4">
 <script>try{if(sessionStorage.getItem("everyone:sketching"))document.documentElement.classList.add("resuming")}catch(e){}</script>
 <main id="clock">
   <button id="drawRandom" class="quiet" aria-label="Draw a random missing minute" disabled>draw<span class="more" aria-hidden="true">an unclaimed minute</span></button>
@@ -35,7 +35,7 @@
       <time id="shown"><span id="hm"></span><span id="seconds" aria-hidden="true"></span><span id="period"></span></time>
       <div id="credit" hidden>
         <div id="byline"></div>
-        <div class="line"><span id="origin"></span><div id="arrival" hidden><span id="missed"></span> <button id="drawNow">but you can!</button></div></div>
+        <div class="line"><span id="origin"></span><div id="arrival" hidden>(<span id="missed"></span> <button id="drawNow">but you can!</button>)</div></div>
       </div>
       <div id="blank" hidden>
         <div class="invitation">
@@ -80,6 +80,17 @@
     <div class="hint"><span class="keys">hold space to fast-forward</span><span class="touch">hold an arrow to fast-forward</span></div>
   </footer>
 </main>
+<dialog id="intro" aria-labelledby="introTitle" aria-describedby="introGoal introSource introInvite">
+  <h1 id="introTitle" tabindex="-1" autofocus>a show of hands</h1>
+  <button id="introClose" aria-label="Close introduction">×</button>
+  <p id="introGoal">i'm trying to make a working clock with a different drawing for every minute.</p>
+  <p id="introSource">i found 276 of the 720 minutes in Google's Quick, Draw! dataset. the rest are up to you!</p>
+  <p id="introInvite">draw a missing minute and your sketch could tell the time twice a day :)</p>
+  <div class="introActions">
+    <button id="introView">see the clock</button>
+    <button id="introDraw">draw a minute</button>
+  </div>
+</dialog>
 <dialog id="info" aria-label="About the clock">
   <form method="dialog"><button aria-label="Close" class="close">close</button></form>
   <p>Back in 2016, Google launched <a href="https://quickdraw.withgoogle.com/" target="_blank" rel="noopener">Quick, Draw!</a>, a game where you have 20 seconds to draw something while a neural network tries to guess what it is. One of the prompts was “clock,” but no time was specified.</p>
@@ -98,4 +109,4 @@
   <p class="source">Sketches from Google’s <a href="https://github.com/googlecreativelab/quickdraw-dataset" target="_blank" rel="noopener">Quick, Draw! dataset</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</p>
   <div id="peek" role="tooltip" hidden><div class="faces"></div><div class="where"></div></div>
 </dialog>
-<script type="module" src="./clock.js?v=keyboard2"></script>
+<script type="module" src="./clock.js?v=intro4"></script>

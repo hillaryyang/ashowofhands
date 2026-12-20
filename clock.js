@@ -6,6 +6,7 @@ const get = id => document.getElementById(id)
 const clock = get("clock")
 const face = get("face")
 const info = get("info")
+const intro = get("intro")
 const regions = new Intl.DisplayNames(["en"], { type: "region" })
 const dateFormat = new Intl.DateTimeFormat("en", {month:"long",year:"numeric", timeZone:"UTC"})
 const localMinute = () => {
@@ -201,7 +202,7 @@ let idleTimeout
 function wake() {
   clearTimeout(idleTimeout)
   clock.classList.remove("idle")
-  if (live && !drawing && !info.open) {
+  if (live && !drawing && !info.open && !intro.open) {
     idleTimeout = setTimeout(() => clock.classList.add("idle"), 5500)
   }
 }
@@ -467,7 +468,7 @@ async function pickGap(button) {
   if (!collection || drawing || button.disabled) return
   stopFast()
   const start = selected
-  const fromAbout = button === get("commission")
+  const dialog = button.closest("dialog")
   const gaps = []
   for (let m = 0; m < 720; m++) if (!hasDrawing(m)) gaps.push(m)
   button.disabled = true
@@ -477,21 +478,25 @@ async function pickGap(button) {
       if (hasDrawing(m)) continue
       // Keep sketching available offline, as with the inline invitation.
       await loadHour(Math.floor(m / 60)).catch(() => {})
-      if (drawing || fast || selected !== start || info.open !== fromAbout) return
+      if (drawing || fast) return
+      if (dialog ? !dialog.open : (selected !== start || info.open || intro.open)) return
       if (hasDrawing(m)) continue
       const minute = (localMinute() >= 720 ? 720 : 0) + m
-      // From about or from the corner, go straight to the drawing screen.
-      if (fromAbout) info.close()
+      // Close in the same frame that clears the clock and opens the sketchpad.
+      dialog?.close()
       beginDrawing(minute)
       return
     }
+    get("introDraw").hidden = true
     get("drawRandom").hidden = true
     get("commission").title = "Every minute has a drawing!"
   } finally {
     button.disabled = false
   }
 }
-get("drawRandom").onclick = get("commission").onclick = event => pickGap(event.currentTarget)
+for (const button of [get("drawRandom"), get("commission"), get("introDraw")]) {
+  button.onclick = () => pickGap(button)
+}
 const examples = info.querySelectorAll("[data-minute], #commission")
 get("about").onclick = () => {
   if (fast) stopFast()
@@ -637,7 +642,7 @@ window.addEventListener("keydown",event => {
     pad.undo()
     return
   }
-  if (info.open || !collection || event.ctrlKey || event.altKey || event.metaKey) return
+  if (intro.open || info.open || !collection || event.ctrlKey || event.altKey || event.metaKey) return
   if (drawing) {
     if (event.key==="Escape") get("cancel").click()
     return
@@ -681,10 +686,33 @@ function tick() {
 document.addEventListener("visibilitychange",tick)
 setInterval(tick,500)
 
+// Remember the introduction after dismissal. Direct links and restored sketches
+// go straight to their destination and leave the intro for a regular visit.
+const introKey = "everyone:introSeen"
+function showIntro() {
+  try {
+    if (!new URLSearchParams(location.search).has("intro") && localStorage.getItem(introKey)) return
+  } catch { /* The clock also works without storage. */ }
+  intro.showModal()
+  wake()
+}
+intro.onclose = () => {
+  try { localStorage.setItem(introKey, "1") } catch { /* private browsing */ }
+  wake()
+}
+get("introClose").onclick = get("introView").onclick = () => intro.close()
+intro.addEventListener("click", event => {
+  if (event.target !== intro) return
+  const box = intro.getBoundingClientRect()
+  if (event.clientX < box.left || event.clientX > box.right ||
+      event.clientY < box.top || event.clientY > box.bottom) intro.close()
+})
+
 function openDrawLink() {
   if (location.hash !== "#draw" || !collection) return
   history.replaceState(null, "", location.pathname + location.search)
   if (info.open) info.close()
+  if (intro.open) intro.close()
   if (!drawing) get("drawRandom").click()
 }
 window.addEventListener("hashchange",openDrawLink)
@@ -734,7 +762,8 @@ async function load() {
   // A sketch resumed after a reload is already on screen; leaving it goes back to
   // whatever the clock would have opened on.
   if (drawing) { priorLive = live; return }
-  openDrawLink()
+  if (location.hash === "#draw") openDrawLink()
+  else if (!info.open) showIntro()
 }
 // Back to a sketch that was in progress before a reload, straight away, without waiting
 // for the drawings to load or showing the clock first.

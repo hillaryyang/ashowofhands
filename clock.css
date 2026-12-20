@@ -14,7 +14,7 @@ html, html body:has(#clock) {
   font: 16px/1.45 "Courier Prime", "Courier New", monospace;
 }
 
-#clock, #clock *, #info, #info * {
+#clock, #clock *, #info, #info *, #intro, #intro * {
   box-sizing: border-box;
   font-family: inherit;
   margin-block: 0;
@@ -34,7 +34,7 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
   padding: max(12px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom));
 }
 
-#clock button, #info button, #info a {
+#clock button, #info button, #info a, #intro button {
   padding: 0;
   border: 0;
   background: transparent;
@@ -505,7 +505,7 @@ dialog#info {
   #shown { font-size: 30px; }
   #credit { --caption: 16px; }
   #origin, #dial { font-size: 16px; }
-  #arrival { font-size: 14px; margin-top: 4px; }
+  #arrival { font-size: min(14px, 4vw); margin-top: 4px; }
   /* The send button and the name card sit in the middle, like everything above them. */
   .sendarea { justify-items: center; }
   #clock #save, #clock .signature { justify-self: center; }
@@ -534,4 +534,83 @@ dialog#info {
 
 @media (prefers-reduced-motion: reduce) {
   #clock .quiet { transition: none; }
+}
+
+/* The actual clock stays visible alongside the first-visit card. */
+body:has(#intro[open]) {
+  --intro-width: min(44vw, 440px);
+  --intro-gap: clamp(28px, 5vw, 84px);
+  --intro-face: min(40vw, 54svh, 420px);
+}
+#clock:has(+ #intro[open]) {
+  display: flex;
+  justify-content: center;
+  width: var(--intro-face);
+  margin-left: calc((100vw - var(--intro-width) - var(--intro-gap) - var(--intro-face)) / 2);
+}
+#clock:has(+ #intro[open]) .quiet,
+#clock:has(+ #intro[open]) #arrival { display: none; }
+#clock:has(+ #intro[open]) #stage { display: flex; min-height: 0; }
+#clock:has(+ #intro[open]) #face { width: var(--intro-face); min-width: 0; }
+#intro {
+  width: var(--intro-width);
+  max-width: none;
+  max-height: calc(100svh - 36px);
+  margin: auto;
+  left: calc(var(--intro-face) + var(--intro-gap));
+  color: #151515;
+  background: white;
+  border: 1.5px solid #151515;
+  box-shadow: 5px 5px 0 #151515;
+  padding: 28px 30px 14px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+#intro::backdrop { background: transparent; }
+#introTitle { font-size: 22px; line-height: 1.2; letter-spacing: -.04em; outline: none; }
+#intro p { margin-top: 16px; }
+#intro button { min-height: 44px; }
+#intro #introClose {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 44px;
+  font: 24px/1 Arial, sans-serif;
+  text-decoration: none;
+}
+.introActions { display: flex; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; }
+#intro #introDraw { color: #2143ab; }
+#intro button:hover { text-decoration-thickness: 2px; }
+@media (max-width: 759px) and (min-height: 491px), (max-width: 519px) {
+  body:has(#intro[open]) {
+    --intro-width: min(calc(100vw - 36px), 420px);
+    --intro-space: clamp(0px, 100svh - 432px, 37svh);
+    --intro-face: min(64vw, calc(var(--intro-space) - 16px));
+  }
+  #clock:has(+ #intro[open]) {
+    width: 100%;
+    margin: 0;
+    min-height: 0;
+    height: var(--intro-space);
+    padding: 0;
+    align-items: end;
+  }
+  #clock:has(+ #intro[open]) #caption { display: none; }
+  #intro {
+    inset: var(--intro-space) 0 0;
+    max-height: calc(100svh - var(--intro-space) - 30px);
+    padding: 24px clamp(14px, 5vw, 26px) 10px;
+  }
+  #intro p { margin-top: 14px; }
+  .introActions { font-size: clamp(14px, 4.3vw, 16px); }
+}
+@media (min-width: 520px) and (max-height: 490px) {
+  body:has(#intro[open]) {
+    --intro-width: min(59vw, 440px);
+    --intro-face: min(30vw, 52svh);
+    --intro-gap: 20px;
+  }
+  #clock:has(+ #intro[open]) #caption { display: none; }
+  #intro { padding: 14px 18px 4px; font-size: 15px; line-height: 1.25; }
+  #intro p, .introActions { margin-top: 8px; }
 }
