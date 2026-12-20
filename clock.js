@@ -29,29 +29,6 @@ let fast = null
 let priorLive = true
 let savedMinute
 
-// The tab icon always shows the real time. Minutes nobody drew fall back to one of the many
-// 3 o'clocks, picked at random each visit.
-// Until the drawings load, favicon.svg (a 3 o'clock) stands in, so the tab never shows a blank globe.
-// Pages can't see the tab bar's color, so dark mode stands in for it: light ink there, dark ink otherwise.
-const icon = document.createElement("canvas")
-icon.width = icon.height = 64
-const iconLink = document.querySelector("link[rel=icon]")
-const fallbackMinute = 0
-const fallbackIcon = fetch("./threes.json").then(r => r.json())
-  .then(list => list[Math.floor(Math.random()*list.length)]).catch(() => null)
-const darkMode = matchMedia("(prefers-color-scheme: dark)")
-let iconMinute
-async function updateIcon(minute) {
-  if (!collection || minute === iconMinute) return
-  iconMinute = minute
-  const item = collection[cycle(minute)] ?? await fallbackIcon ?? collection[fallbackMinute]
-  if (!item || iconMinute !== minute) return
-  paint(icon, item.strokes, Infinity, .075, darkMode.matches ? "#f4f1ea" : "#211f1b")
-  iconLink.type = "image/png"
-  iconLink.href = icon.toDataURL("image/png")
-}
-darkMode.addEventListener("change", () => { iconMinute = null; tick() })
-
 // A sketch in progress is remembered for this tab, so a reload comes back to the drawing
 // screen with the same minute and the same lines.
 const sketchKey = "everyone:sketching"
@@ -675,7 +652,6 @@ function tick() {
   const minute = localMinute()
   if (intro.open && arrival !== null && hasDrawing(minute)) visit(minute)
   if (arrival !== null) showArrival()
-  updateIcon(minute)
   if (drawing) return
   // Keep a sketch beside the welcome card when the live clock reaches a gap.
   if (intro.open && live && minute !== selected && !hasDrawing(minute)) {
@@ -762,7 +738,6 @@ async function load() {
     randomDrawing()
     if (!drawing) { arrival = selected; showArrival() }
   }
-  updateIcon(localMinute())
   get("drawRandom").disabled = false
   for (const example of examples) example.disabled = false
   // A sketch resumed after a reload is already on screen; leaving it goes back to
