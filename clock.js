@@ -444,7 +444,9 @@ face.onclick = () => {
   if (fast) stopFast()
   replay()
 }
-// Check the chosen hour before offering a gap. A visitor may have filled it.
+// Offer the real minute first when nobody has drawn it, then the minute the welcome card
+// named, then a random gap. Check the chosen hour before offering any of them. A visitor
+// may have filled it.
 async function pickGap(button) {
   if (!collection || drawing || button.disabled) return
   stopFast()
@@ -453,16 +455,21 @@ async function pickGap(button) {
   const gaps = []
   for (let m = 0; m < 720; m++) if (!hasDrawing(m)) gaps.push(m)
   button.disabled = true
+  const named = button.id === "introDraw" ? introMissing : null
+  const wanted = [localMinute(), named].filter(minute => minute !== null).map(cycle)
   try {
     while (gaps.length) {
-      const [m] = gaps.splice(Math.floor(Math.random() * gaps.length), 1)
+      let at = -1
+      while (wanted.length && at < 0) at = gaps.indexOf(wanted.shift())
+      const [m] = gaps.splice(at >= 0 ? at : Math.floor(Math.random() * gaps.length), 1)
       if (hasDrawing(m)) continue
       // Keep sketching available offline, as with the inline invitation.
       await loadHour(Math.floor(m / 60)).catch(() => {})
       if (drawing || fast) return
       if (navigation !== start || (dialog ? !dialog.open : info.open || intro.open)) return
       if (hasDrawing(m)) continue
-      const minute = (localMinute() >= 720 ? 720 : 0) + m
+      const now = localMinute()
+      const minute = named !== null && m === cycle(named) && m !== cycle(now) ? named : (now >= 720 ? 720 : 0) + m
       // Close in the same frame that clears the clock and opens the sketchpad.
       dialog?.close()
       beginDrawing(minute)
@@ -655,9 +662,10 @@ function tick() {
   showSeconds()
   if (!collection || drawing) return
   const minute = localMinute()
-  // An automatic placeholder follows real time even after the intro closes.
+  // An automatic placeholder follows real time even after the intro closes. While a card
+  // that named a missing minute is open, the sketch beside it stays put.
   if (arrival !== null) {
-    if (!hasDrawing(minute)) {
+    if (!hasDrawing(minute) || (intro.open && introMissing !== null)) {
       showArrival()
       return
     }
@@ -685,10 +693,22 @@ setInterval(tick,500)
 // Remember the introduction after dismissal. Direct links and restored sketches
 // go straight to their destination and leave the intro for a regular visit.
 const introKey = "everyone:introSeen"
+// When nobody drew the real minute, the card says so and offers that minute. The card is
+// written once as it opens and doesn't change while someone is reading it.
+let introMissing = null
+function writeIntro() {
+  const now = localMinute()
+  if (hasDrawing(now)) return
+  introMissing = now
+  get("introSource").textContent = get("introSource").textContent.replace(/\.$/, "") + " (which is why the clock's wrong right now)"
+  get("introInvite").textContent = `so, i'd love to commission you to draw our missing ${label(now)}. your sketch could end up telling the time here twice a day :)`
+  get("introDraw").textContent = "draw it!"
+}
 function showIntro() {
   try {
     if (!new URLSearchParams(location.search).has("intro") && localStorage.getItem(introKey)) return
   } catch { /* The clock also works without storage. */ }
+  writeIntro()
   intro.showModal()
   wake()
 }
