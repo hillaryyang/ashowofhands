@@ -138,7 +138,7 @@ function settlePending(hour, minutes) {
     try { localStorage.removeItem(storageKey(minute)) } catch { /* fine without storage */ }
     settled = true
   }
-  if (settled) { showFilled(); render() }
+  if (settled) render()
 }
 let shownItem
 function itemFor(minute) {
@@ -444,25 +444,36 @@ face.onclick = () => {
   if (fast) stopFast()
   replay()
 }
-// The welcome card offers the real minute first when nobody has drawn it, then the minute
-// it named, then a random gap. The other buttons offer a random gap, which spreads
-// drawings over the whole clock. Check the chosen hour before offering any of them. A
-// visitor may have filled it.
+// Weight each minute by its distance to the nearest drawing. A five-minute gap
+// gets weights 1, 2, 3, 2, 1, even when it crosses 12:00 (hasDrawing wraps).
+function randomMissingMinute() {
+  const choices = []
+  let total = 0
+  for (let m = 0; m < 720; m++) {
+    if (hasDrawing(m)) continue
+    let distance = 1
+    while (distance < 360 && !hasDrawing(m - distance) && !hasDrawing(m + distance)) distance++
+    total += distance
+    choices.push({minute: m, limit: total})
+  }
+  const pick = Math.random() * total
+  return choices.find(choice => pick < choice.limit)?.minute
+}
+
+// The welcome card offers the real minute first, then the minute it named.
+// Recheck the chosen hour before offering a gap. A visitor may have filled it.
 async function pickGap(button) {
   if (!collection || drawing || button.disabled) return
   stopFast()
   const start = navigation
   const dialog = button.closest("dialog")
-  const gaps = []
-  for (let m = 0; m < 720; m++) if (!hasDrawing(m)) gaps.push(m)
   button.disabled = true
   const named = button.id === "introDraw" ? introMissing : null
   const wanted = button.id === "introDraw" ? [localMinute(), named].filter(minute => minute !== null).map(cycle) : []
   try {
-    while (gaps.length) {
-      let at = -1
-      while (wanted.length && at < 0) at = gaps.indexOf(wanted.shift())
-      const [m] = gaps.splice(at >= 0 ? at : Math.floor(Math.random() * gaps.length), 1)
+    while (true) {
+      const m = wanted.shift() ?? randomMissingMinute()
+      if (m === undefined) break
       if (hasDrawing(m)) continue
       // Keep sketching available offline, as with the inline invitation.
       await loadHour(Math.floor(m / 60)).catch(() => {})
@@ -739,15 +750,6 @@ async function loadApproved() {
   const index = await approvedIndex()
   const hours = new Set(Object.keys(index).filter(minute => index[minute] > 0).map(minute => Math.floor(minute/60)))
   await Promise.all([...hours].map(hour => loadHour(hour)))
-  showFilled()
-}
-// The count in about: Quick, Draw! minutes plus minutes visitors have filled.
-function showFilled() {
-  let filled = 0
-  for (let minute = 0; minute < 720; minute++) {
-    if (collection[minute] ? !collection[minute].mine : approved[Math.floor(minute/60)]?.[minute]?.length) filled++
-  }
-  get("filled").textContent = filled
 }
 
 // The minute named in a ?at=4:35 link (am or pm may follow), or null. Without am or pm it
@@ -777,7 +779,6 @@ async function load() {
   // Approved visitor drawings count from the start, for the opening pick, "random", and
   // fast-forward. Don't hold the page up for them for long.
   await Promise.race([loadApproved().catch(() => {}), new Promise(done => setTimeout(done, 1500))])
-  showFilled()
   // A link such as ?at=4:35 opens straight on that minute. Otherwise open on the real time
   // when someone drew it, or on a random drawing rather than an empty minute, and stay
   // there until the visitor moves.
