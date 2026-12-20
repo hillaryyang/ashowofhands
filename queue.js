@@ -7,7 +7,7 @@ const database = `projects/${project}/databases/(default)/documents`
 const dailyLimit = 20
 
 // A drawing keeps one id, so sending it again after a dropped connection can't add it twice.
-export async function submit(minute, strokes, by = {}, id = crypto.randomUUID()) {
+export async function submit(minute, strokes, by = {}, id = crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)) {
   const today = new Date().toISOString().slice(0, 10)
   const tally = JSON.parse(localStorage.getItem("everyone:sent") || "{}")
   if (tally.day !== today) { tally.day = today; tally.count = 0 }

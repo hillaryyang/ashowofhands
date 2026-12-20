@@ -13,7 +13,7 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=2">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preload" href="./courier.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="./clock.css?v=layout10">
+<link rel="stylesheet" href="./clock.css?v=layout11">
 <script>try{if(sessionStorage.getItem("everyone:sketching"))document.documentElement.classList.add("resuming")}catch(e){}</script>
 <main id="clock">
   <button id="drawRandom" class="quiet" aria-label="Draw a random missing minute" disabled>draw<span class="more" aria-hidden="true">an unclaimed minute</span></button>
@@ -35,7 +35,7 @@
       <time id="shown"><span id="hm"></span><span id="seconds" aria-hidden="true"></span><span id="period"></span></time>
       <div id="credit" hidden>
         <div id="byline"></div>
-        <div class="line"><span id="origin"></span><div id="arrival" hidden>(<span id="missed"></span> <button id="drawNow">but you can!</button>)</div></div>
+        <div class="line"><span id="origin"></span><div id="arrival" hidden>(<span id="missed"></span> <button id="drawNow">but you can!</button>)</div><button id="another" hidden>draw another →</button></div>
       </div>
       <div id="blank" hidden>
         <div class="invitation">
@@ -112,5 +112,5 @@
   <p class="source">Sketches from Google’s <a href="https://github.com/googlecreativelab/quickdraw-dataset" target="_blank" rel="noopener">Quick, Draw! dataset</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</p>
   <div id="peek" role="tooltip" hidden><div class="faces"></div><div class="where"></div></div>
 </dialog>
-<script type="module" src="./clock.js?v=at19"></script>
+<script type="module" src="./clock.js?v=at21"></script>
 <script data-goatcounter="https://ashowofhands.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>

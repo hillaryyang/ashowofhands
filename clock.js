@@ -231,7 +231,7 @@ function render() {
   showSeconds()
   face.hidden = !item
   get("credit").hidden = !item
-  get("redraw").hidden = !item?.mine
+  get("redraw").hidden = get("another").hidden = !item?.mine
   clock.classList.toggle("mine", !!item?.mine)
   get("stage").setAttribute("aria-label",label(selected))
   if (!item) return
@@ -418,7 +418,7 @@ card.onsubmit=event=>{
   const minute=cycle(savedMinute)
   const by={name:get("byName").value.trim().slice(0,24)}
   try { localStorage.setItem("everyone:signature",JSON.stringify(by)) } catch { /* fine without storage */ }
-  const item={mine:true,strokes:pad.finish(),status:sending,id:crypto.randomUUID(),...by}
+  const item={mine:true,strokes:pad.finish(),status:sending,id:newId(),...by}
   collection[minute]=item
   const persisted=keep(minute,item)
   closeDrawing(true)
@@ -426,6 +426,8 @@ card.onsubmit=event=>{
   send(minute,item)
 }
 const sending="sending…", unsent="couldn’t send. saved in this browser only"
+// crypto.randomUUID is missing on older phones and on plain http pages.
+const newId=()=>crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,"0")).join("")
 const inFlight=new WeakSet()
 function keep(minute,item) {
   try { localStorage.setItem(storageKey(minute),JSON.stringify(item)); return true } catch { return false }
@@ -451,7 +453,7 @@ async function resend() {
     for (let minute=0;minute<720;minute++) {
       const item=collection[minute]
       if (!item?.mine || inFlight.has(item) || (item.status!==sending && item.status!==unsent)) continue
-      if (!item.id) { item.id=crypto.randomUUID(); keep(minute,item) }
+      if (!item.id) { item.id=newId(); keep(minute,item) }
       await send(minute,item)
     }
   } finally { resending=false }
@@ -541,7 +543,7 @@ async function pickGap(button) {
     button.disabled = false
   }
 }
-for (const button of [get("drawRandom"), get("commission"), get("introDraw")]) {
+for (const button of [get("drawRandom"), get("commission"), get("introDraw"), get("another")]) {
   button.onclick = () => pickGap(button)
 }
 const examples = info.querySelectorAll("[data-minute], #commission")

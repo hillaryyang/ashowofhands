@@ -143,6 +143,21 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
 }
 #clock #drawNow { min-height: 0; padding: 0; color: #2143ab; position: relative; }
 #clock #drawNow::after { content: ""; position: absolute; inset: -10px -12px; } /* finger-sized */
+/* Under your own pending drawing, the same spot offers another minute to draw. */
+#clock #another {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 6px;
+  min-height: 0;
+  padding: 0;
+  color: #2143ab;
+  font-size: calc(var(--caption) + 1px);
+  white-space: nowrap;
+}
+#clock #another::after { content: ""; position: absolute; inset: -10px -12px; } /* finger-sized */
+#clock.mine #arrival { display: none; }
 /* While your own drawing waits, its status sits on the frame's top-left corner mark. */
 #stamp { display: none; }
 #clock.mine:not(.drawing) #stamp {
