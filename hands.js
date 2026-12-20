@@ -69,7 +69,7 @@ function straightRun(arm) {
   return {length:best.length, angle:angleOf({x:0,y:0},{x,y}), from:hub}
 }
 
-function findHands(lines, face) {
+function findHands(lines, face, origin = ORIGIN) {
   const {center,radius} = face
   const arms = []
   let stray = false
@@ -81,7 +81,7 @@ function findHands(lines, face) {
     let best = null
     line.forEach((p,i) => {
       const off = distance(p,center)
-      if (off > ORIGIN*radius) return
+      if (off > origin*radius) return
       const pair = [straightRun(line.slice(0,i+1).reverse()), straightRun(line.slice(i))].filter(Boolean)
       const total = pair.reduce((sum,arm) => sum+arm.length, 0) - off*.5
       if (!best || total > best.total) best = {total, pair}
@@ -110,7 +110,8 @@ const read = (minuteHand, hourHand) => {
 }
 
 // Returns {minute, matches} when the sketch can be read, or {unread: "face" | "hands"} when
-// it has no face around it or doesn't have two clear hands.
+// it has no face around it or doesn't have two clear hands. A reading also says how many
+// degrees each hand is from where the target time puts it (minuteOff, hourOff).
 export function readHands(strokes, target) {
   const lines = strokes.map(([xs,ys]) => xs.map((x,i) => ({x, y:ys[i]})))
   const face = findFace(lines)
@@ -124,17 +125,41 @@ export function readHands(strokes, target) {
   const fits = (minuteHand, hourHand) =>
     // a minute either side still counts (each minute is 6°, so 9° reads as at most one off)
     difference(minuteHand.angle, target%60*6) < 9 && difference(hourHand.angle, target%720*.5) <= 20
+  const off = (minuteHand, hourHand) => ({
+    minuteOff: difference(minuteHand.angle, target%60*6),
+    hourOff: difference(hourHand.angle, target%720*.5)
+  })
   const alike = short.length > long.length*.8
   const usual = read(long, short), swapped = read(short, long)
   // A single line only counts when the time asked for has both hands on top of each
   // other, as at 12:00 or 6:33.
-  if (hands.length < 2) return fits(long, long) ? {minute:usual.minute, matches:true} : {unread:"hands"}
-  if (fits(long, short)) return {minute:usual.minute, matches:true}
+  if (hands.length < 2) return fits(long, long) ? {minute:usual.minute, matches:true, ...off(long, long)} : {unread:"hands"}
+  if (fits(long, short)) return {minute:usual.minute, matches:true, ...off(long, short)}
   // Hands of nearly the same length can be read either way round.
-  if (alike && fits(short, long)) return {minute:swapped.minute, matches:true}
+  if (alike && fits(short, long)) return {minute:swapped.minute, matches:true, ...off(short, long)}
   // Right angles, wrong lengths: the artist gave the hour the long hand.
-  if (hands.length > 1 && fits(short, long)) return {minute:usual.minute, matches:false, swapped:true}
+  if (hands.length > 1 && fits(short, long)) return {minute:usual.minute, matches:false, swapped:true, ...off(short, long)}
   // Otherwise prefer whichever way round makes a real time.
   const reading = alike && swapped.slip + 5 < usual.slip ? swapped : usual
-  return {minute:reading.minute, matches:false}
+  return {minute:reading.minute, matches:false, ...(reading === swapped ? off(short, long) : off(long, short))}
+}
+
+// A forgiving second opinion for the review page, never used on the site itself. It lets
+// hands start further from the middle, ignores numbers, arrowheads and other extra marks,
+// and picks whichever two lines come closest to the time asked for. Returns
+// {matches, minuteOff, hourOff} or {unread}.
+export function readLoosely(strokes, target) {
+  const lines = strokes.map(([xs,ys]) => xs.map((x,i) => ({x, y:ys[i]})))
+  const face = findFace(lines)
+  if (!face.drawn) return {unread:"face"}
+  const hands = findHands(lines, face, .45).hands.slice(0, 4)
+  if (!hands.length) return {unread:"hands"}
+  let best = null
+  for (const minuteHand of hands) for (const hourHand of hands) {
+    if (minuteHand === hourHand && hands.length > 1) continue
+    const minuteOff = difference(minuteHand.angle, target%60*6), hourOff = difference(hourHand.angle, target%720*.5)
+    if (!best || minuteOff + hourOff < best.minuteOff + best.hourOff) best = {minuteOff, hourOff}
+  }
+  // Two minutes either side counts here, so borderline ones get looked at.
+  return {...best, matches: best.minuteOff < 15 && best.hourOff <= 25}
 }

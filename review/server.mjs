@@ -10,7 +10,7 @@ import {fileURLToPath} from "node:url"
 
 const project = "doodle-clock-hy"
 const documents = `projects/${project}/databases/(default)/documents`
-const base = `https://firestore.googleapis.com/v1/${documents}`
+const base = `${process.env.FIRESTORE_HOST || "https://firestore.googleapis.com"}/v1/${documents}`
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const port = Number(process.env.PORT || 8732)
 const hourCap = 900_000 // stay under Firestore's 1 MB per document
@@ -43,17 +43,20 @@ async function firestore(method, url, body) {
   return response.json()
 }
 
-async function pending() {
+// Drawings waiting for review are in "submissions". Rejected ones move to "rejected",
+// which only this tool can read, so nothing is lost and they can be put back.
+async function queue(collection) {
   const list = []
   let pageToken = ""
   do {
-    const page = await firestore("GET", `${base}/submissions?pageSize=300&orderBy=createdAt${pageToken && "&pageToken=" + pageToken}`)
+    const page = await firestore("GET", `${base}/${collection}?pageSize=300&orderBy=createdAt${pageToken && "&pageToken=" + pageToken}`)
     for (const doc of page?.documents || []) {
       list.push({
         id: doc.name.split("/").pop(),
         minute: Number(doc.fields.minute.integerValue),
         strokes: JSON.parse(doc.fields.strokes.stringValue),
         createdAt: doc.fields.createdAt?.timestampValue,
+        rejectedAt: doc.fields.rejectedAt?.timestampValue,
         name: doc.fields.name?.stringValue || "",
         place: doc.fields.place?.stringValue || "",
       })
@@ -61,6 +64,18 @@ async function pending() {
     pageToken = page?.nextPageToken || ""
   } while (pageToken)
   return list
+}
+
+// Move a drawing between the review queue and the archive in one step.
+async function move(id, from, to) {
+  const doc = await firestore("GET", `${base}/${from}/${id}`)
+  if (!doc) throw new Error("Already handled")
+  const {rejectedAt, ...fields} = doc.fields
+  if (to === "rejected") fields.rejectedAt = {timestampValue: new Date().toISOString()}
+  await firestore("POST", `${base}:commit`, {writes: [
+    {update: {name: `${documents}/${to}/${id}`, fields}},
+    {delete: doc.name, currentDocument: {updateTime: doc.updateTime}}
+  ]})
 }
 
 // Approved drawings live in public/hour-0 … public/hour-11, as {minutes: {"221": [{strokes, at}, …]}}.
@@ -162,13 +177,15 @@ http.createServer(async (req, res) => {
     const body = req.method === "POST" ? JSON.parse(await new Promise(done => {
       let data = ""; req.on("data", c => data += c); req.on("end", () => done(data || "{}"))
     })) : {}
-    if (url.pathname === "/api/pending") return send(200, await pending())
+    if (url.pathname === "/api/pending") return send(200, await queue("submissions"))
+    if (url.pathname === "/api/rejected") return send(200, await queue("rejected"))
     if (url.pathname === "/api/published") return send(200, await published())
     if (url.pathname === "/api/approve" && req.method === "POST") { await approve(body.id, body); return send(200, {ok: true}) }
-    if (url.pathname === "/api/reject" && req.method === "POST") { await firestore("DELETE", `${base}/submissions/${body.id}`); return send(200, {ok: true}) }
+    if (url.pathname === "/api/reject" && req.method === "POST") { await move(body.id, "submissions", "rejected"); return send(200, {ok: true}) }
+    if (url.pathname === "/api/restore" && req.method === "POST") { await move(body.id, "rejected", "submissions"); return send(200, {ok: true}) }
     if (url.pathname === "/api/unpublish" && req.method === "POST") { await unpublish(body.minute, body.index, body.at); return send(200, {ok: true}) }
     const file = url.pathname === "/" ? "review/index.html" : url.pathname.slice(1)
-    if (!["review/index.html", "ink.js", "courier.ttf"].includes(file)) return send(404, "not found", "text/plain")
+    if (!["review/index.html", "ink.js", "hands.js", "courier.ttf"].includes(file)) return send(404, "not found", "text/plain")
     send(200, await readFile(path.join(root, file)), types[path.extname(file)])
   } catch (error) {
     send(500, {error: error.message})
