@@ -672,11 +672,17 @@ function showSeconds() {
 function tick() {
   showSeconds()
   if (!collection) return
-  if (arrival !== null) showArrival()
   const minute = localMinute()
+  if (intro.open && arrival !== null && hasDrawing(minute)) visit(minute)
+  if (arrival !== null) showArrival()
   updateIcon(minute)
   if (drawing) return
-  if (!live && minute === selected) {
+  // Keep a sketch beside the welcome card when the live clock reaches a gap.
+  if (intro.open && live && minute !== selected && !hasDrawing(minute)) {
+    arrival = selected
+    updateLiveState(minute)
+    showArrival()
+  } else if (!live && minute === selected) {
     updateLiveState(minute)
   } else if (live && minute !== selected) {
     selected = minute

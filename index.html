@@ -13,7 +13,7 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preload" href="./courier.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="./clock.css?v=intro4">
+<link rel="stylesheet" href="./clock.css?v=intro5">
 <script>try{if(sessionStorage.getItem("everyone:sketching"))document.documentElement.classList.add("resuming")}catch(e){}</script>
 <main id="clock">
   <button id="drawRandom" class="quiet" aria-label="Draw a random missing minute" disabled>draw<span class="more" aria-hidden="true">an unclaimed minute</span></button>
@@ -84,8 +84,8 @@
   <h1 id="introTitle" tabindex="-1" autofocus>a show of hands</h1>
   <button id="introClose" aria-label="Close introduction">×</button>
   <p id="introGoal">i'm trying to make a working clock with a different drawing for every minute.</p>
-  <p id="introSource">i found 276 of the 720 minutes in Google's Quick, Draw! dataset. the rest are up to you!</p>
-  <p id="introInvite">draw a missing minute and your sketch could tell the time twice a day :)</p>
+  <p id="introSource">but of the 120,536 clock sketches in Google's Quick, Draw! dataset, i only found close enough matches for 276 of the 720 minutes.</p>
+  <p id="introInvite">if you'd like to contribute, you'll get a missing minute to draw. your sketch could end up telling the time here twice a day :)</p>
   <div class="introActions">
     <button id="introView">see the clock</button>
     <button id="introDraw">draw a minute</button>
@@ -109,4 +109,4 @@
   <p class="source">Sketches from Google’s <a href="https://github.com/googlecreativelab/quickdraw-dataset" target="_blank" rel="noopener">Quick, Draw! dataset</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).</p>
   <div id="peek" role="tooltip" hidden><div class="faces"></div><div class="where"></div></div>
 </dialog>
-<script type="module" src="./clock.js?v=intro4"></script>
+<script type="module" src="./clock.js?v=intro5"></script>

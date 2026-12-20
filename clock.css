@@ -578,7 +578,7 @@ body:has(#intro[open]) {
   font: 24px/1 Arial, sans-serif;
   text-decoration: none;
 }
-.introActions { display: flex; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; }
+#intro .introActions { display: flex; justify-content: space-between; flex-wrap: wrap; margin-top: 8px; }
 #intro #introDraw { color: #2143ab; }
 #intro button:hover { text-decoration-thickness: 2px; }
 @media (max-width: 759px) and (min-height: 491px), (max-width: 519px) {
@@ -612,5 +612,5 @@ body:has(#intro[open]) {
   }
   #clock:has(+ #intro[open]) #caption { display: none; }
   #intro { padding: 14px 18px 4px; font-size: 15px; line-height: 1.25; }
-  #intro p, .introActions { margin-top: 8px; }
+  #intro p { margin-top: 8px; }
 }
