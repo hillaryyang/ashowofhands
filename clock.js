@@ -444,9 +444,10 @@ face.onclick = () => {
   if (fast) stopFast()
   replay()
 }
-// Offer the real minute first when nobody has drawn it, then the minute the welcome card
-// named, then a random gap. Check the chosen hour before offering any of them. A visitor
-// may have filled it.
+// The welcome card offers the real minute first when nobody has drawn it, then the minute
+// it named, then a random gap. The other buttons offer a random gap, which spreads
+// drawings over the whole clock. Check the chosen hour before offering any of them. A
+// visitor may have filled it.
 async function pickGap(button) {
   if (!collection || drawing || button.disabled) return
   stopFast()
@@ -456,7 +457,7 @@ async function pickGap(button) {
   for (let m = 0; m < 720; m++) if (!hasDrawing(m)) gaps.push(m)
   button.disabled = true
   const named = button.id === "introDraw" ? introMissing : null
-  const wanted = [localMinute(), named].filter(minute => minute !== null).map(cycle)
+  const wanted = button.id === "introDraw" ? [localMinute(), named].filter(minute => minute !== null).map(cycle) : []
   try {
     while (gaps.length) {
       let at = -1
@@ -700,7 +701,7 @@ function writeIntro() {
   const now = localMinute()
   if (hasDrawing(now)) return
   introMissing = now
-  get("introSource").textContent = get("introSource").textContent.replace(/\s*(\.|:\()$/, "") + " (which is why the clock's wrong right now)"
+  get("introEnd").textContent = " (which is why the clock's wrong right now)"
   get("introInvite").textContent = `so, i'd love to commission you to draw our missing ${label(now)}. your sketch could end up telling the time here twice a day :)`
   get("introDraw").textContent = "draw it!"
 }
@@ -747,6 +748,8 @@ function showFilled() {
     if (collection[minute] ? !collection[minute].mine : approved[Math.floor(minute/60)]?.[minute]?.length) filled++
   }
   get("filled").textContent = filled
+  // The welcome card shows the same count, but never changes while it is open.
+  if (!intro.open) get("introFilled").textContent = filled
 }
 
 async function load() {
