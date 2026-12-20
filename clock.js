@@ -700,7 +700,7 @@ function writeIntro() {
   const now = localMinute()
   if (hasDrawing(now)) return
   introMissing = now
-  get("introSource").textContent = get("introSource").textContent.replace(/\.$/, "") + " (which is why the clock's wrong right now)"
+  get("introSource").textContent = get("introSource").textContent.replace(/\s*(\.|:\()$/, "") + " (which is why the clock's wrong right now)"
   get("introInvite").textContent = `so, i'd love to commission you to draw our missing ${label(now)}. your sketch could end up telling the time here twice a day :)`
   get("introDraw").textContent = "draw it!"
 }
