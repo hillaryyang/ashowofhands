@@ -750,6 +750,19 @@ function showFilled() {
   get("filled").textContent = filled
 }
 
+// The minute named in a ?at=4:35 link (am or pm may follow), or null. Without am or pm it
+// lands in whichever half of the day it is now.
+function linkedMinute() {
+  let text = null
+  try { text = new URLSearchParams(location.search).get("at") } catch { /* no link */ }
+  const parts = /^(\d{1,2})[:.](\d{2})\s*(am|pm)?$/i.exec((text || "").trim())
+  if (!parts) return null
+  const hour = Number(parts[1]), minute = Number(parts[2])
+  if (hour < 1 || hour > 12 || minute > 59) return null
+  const half = parts[3] ? (parts[3].toLowerCase() === "pm" ? 720 : 0) : (localMinute() >= 720 ? 720 : 0)
+  return half + hour % 12 * 60 + minute
+}
+
 async function load() {
   const response=await fetch("./minutes.json")
   if (!response.ok) throw new Error("Sketch collection unavailable")
@@ -765,10 +778,15 @@ async function load() {
   // fast-forward. Don't hold the page up for them for long.
   await Promise.race([loadApproved().catch(() => {}), new Promise(done => setTimeout(done, 1500))])
   showFilled()
-  // Open on the real time when someone drew it. Otherwise open on a random drawing
-  // rather than an empty minute, and stay there until the visitor moves.
+  // A link such as ?at=4:35 opens straight on that minute. Otherwise open on the real time
+  // when someone drew it, or on a random drawing rather than an empty minute, and stay
+  // there until the visitor moves.
   const now = localMinute()
-  if (hasDrawing(now)) visit(now)
+  const at = linkedMinute()
+  if (at !== null) {
+    await loadHour(Math.floor(cycle(at) / 60)).catch(() => {})
+    visit(at)
+  } else if (hasDrawing(now)) visit(now)
   else {
     randomDrawing()
     if (!drawing) { arrival = selected; showArrival() }
@@ -779,7 +797,7 @@ async function load() {
   // whatever the clock would have opened on.
   if (drawing) { priorLive = live; return }
   if (location.hash === "#draw") openDrawLink()
-  else if (!info.open) showIntro()
+  else if (!info.open && at === null) showIntro()
 }
 // Back to a sketch that was in progress before a reload, straight away, without waiting
 // for the drawings to load or showing the clock first.

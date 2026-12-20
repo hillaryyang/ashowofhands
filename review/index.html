@@ -26,6 +26,7 @@
   .card .actions { display: flex; justify-content: space-between; margin-top: 10px; }
   .card .approve { color: #1d6b2f; }
   .card .reject { color: #a2261d; }
+  .card a { color: inherit; text-underline-offset: .22em; }
   .card.done { opacity: .35; pointer-events: none; }
 </style>
 <h1>doodle clock · review</h1>
@@ -68,7 +69,9 @@ function verdict(item) {
   catch { return ["unread", "couldn't check this one", ""] }
   const describe = r => {
     const minutes = Math.round(r.minuteOff / 6)
-    return [minutes, `minute hand ${minutes ? minutes + " min off" : "spot on"} · hour hand ${Math.round(r.hourOff)}° off`]
+    // The hour hand moves 30° an hour, so say how far off it is in plain words.
+    const hour = r.hourOff < 10 ? "fine" : r.hourOff <= 25 ? "a bit off" : "on the wrong number"
+    return [minutes, `minute hand ${minutes ? minutes + " min off" : "spot on"} · hour hand ${hour}`]
   }
   if (strict.matches) {
     const [minutes, detail] = describe(strict)
@@ -157,6 +160,11 @@ async function load() {
       act("approve", "approve", "/api/approve", () => ({id: item.id, name: nameField.value, place: ""}))
       act("reject", "reject", "/api/reject", {id: item.id})
     } else {
+      const link = document.createElement("a")
+      link.href = "https://hillaryyang.github.io/ashowofhands/?at=" + label(item.minute)
+      link.target = "_blank"
+      link.textContent = "see on the clock"
+      actions.append(link)
       act("remove from site", "reject", "/api/unpublish", {minute: item.minute, index: item.index, at: item.at})
     }
     grid.append(card)
