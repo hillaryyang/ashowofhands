@@ -36,6 +36,13 @@ const status = document.getElementById("status")
 const label = m => (Math.floor(m / 60) || 12) + ":" + String(m % 60).padStart(2, "0")
 const when = iso => iso ? new Date(iso).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : ""
 let view = "pending"
+let loadNumber = 0
+
+function showCount() {
+  const count = grid.childElementCount
+  if (view === "pending") status.textContent = count ? `${count} waiting for review` : "nothing waiting :)"
+  else status.textContent = count ? `${count} published` : "nothing published yet"
+}
 
 function replay(canvas, strokes) {
   const last = strokes.at(-1)?.[2]?.at(-1) || 1
@@ -55,12 +62,13 @@ async function post(path, body) {
 }
 
 async function load() {
+  const request = ++loadNumber
   status.textContent = "loading…"
   grid.replaceChildren()
   const r = await fetch(view === "pending" ? "/api/pending" : "/api/published")
   const items = await r.json()
+  if (request !== loadNumber) return
   if (!r.ok) { status.textContent = items.error; return }
-  status.textContent = items.length ? `${items.length} ${view === "pending" ? "waiting for review" : "published"}` : (view === "pending" ? "nothing waiting :)" : "nothing published yet")
   for (const item of items) {
     const card = document.createElement("div")
     card.className = "card"
@@ -79,8 +87,17 @@ async function load() {
       const b = document.createElement("button")
       b.textContent = text; b.className = cls
       b.onclick = async () => {
+        if (card.classList.contains("done")) return
         card.classList.add("done")
-        try { await post(path, typeof body === "function" ? body() : body); card.remove() } catch (e) { card.classList.remove("done"); status.textContent = e.message }
+        try {
+          await post(path, typeof body === "function" ? body() : body)
+          if (request !== loadNumber) return load()
+          card.remove()
+          showCount()
+        } catch (e) {
+          card.classList.remove("done")
+          status.textContent = e.message
+        }
       }
       actions.append(b)
     }
@@ -88,11 +105,12 @@ async function load() {
       act("approve", "approve", "/api/approve", () => ({id: item.id, name: nameField.value, place: placeField.value}))
       act("reject", "reject", "/api/reject", {id: item.id})
     } else {
-      act("remove from site", "reject", "/api/unpublish", {minute: item.minute, index: item.index})
+      act("remove from site", "reject", "/api/unpublish", {minute: item.minute, index: item.index, at: item.at})
     }
     grid.append(card)
     replay(canvas, item.strokes)
   }
+  showCount()
 }
 for (const [id, name] of [["show-pending", "pending"], ["show-published", "published"]]) {
   document.getElementById(id).onclick = () => {

@@ -9,7 +9,8 @@ import path from "node:path"
 import {fileURLToPath} from "node:url"
 
 const project = "doodle-clock-hy"
-const base = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents`
+const documents = `projects/${project}/databases/(default)/documents`
+const base = `https://firestore.googleapis.com/v1/${documents}`
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const port = Number(process.env.PORT || 8732)
 const hourCap = 900_000 // stay under Firestore's 1 MB per document
@@ -33,7 +34,12 @@ async function firestore(method, url, body) {
     body: body && JSON.stringify(body),
   })
   if (response.status === 404 && method === "GET") return null
-  if (!response.ok) throw new Error(`${method} ${url.replace(base, "")}: ${response.status} ${await response.text()}`)
+  if (!response.ok) {
+    const details = await response.json()
+    const error = new Error(details.error?.message || `Firestore returned ${response.status}`)
+    error.code = details.error?.status
+    throw error
+  }
   return response.json()
 }
 
@@ -61,71 +67,88 @@ async function pending() {
 const hourOf = minute => Math.floor(minute / 60)
 async function readHour(hour) {
   const doc = await firestore("GET", `${base}/public/hour-${hour}`)
-  const minutes = {}
-  for (const [minute, value] of Object.entries(doc?.fields?.minutes?.mapValue?.fields || {})) {
-    minutes[minute] = (value.arrayValue.values || []).map(entry => ({
-      strokes: entry.mapValue.fields.strokes.stringValue,
-      at: entry.mapValue.fields.at.timestampValue,
-      name: entry.mapValue.fields.name?.stringValue || "",
-      place: entry.mapValue.fields.place?.stringValue || "",
-    }))
-  }
-  return minutes
-}
-async function writeHour(hour, minutes) {
-  const fields = {minutes: {mapValue: {fields: Object.fromEntries(Object.entries(minutes)
-    .filter(([, drawings]) => drawings.length)
-    .map(([minute, drawings]) => [minute, {arrayValue: {values: drawings.map(d => ({mapValue: {fields: {
-      strokes: {stringValue: d.strokes}, at: {timestampValue: d.at},
-      ...(d.name && {name: {stringValue: d.name}}), ...(d.place && {place: {stringValue: d.place}}),
-    }}}))}}]))}}}
-  if (JSON.stringify(fields).length > hourCap) throw new Error("This hour is full; remove a published drawing first.")
-  await firestore("PATCH", `${base}/public/hour-${hour}`, {fields})
+  return {doc, minutes: doc?.fields?.minutes?.mapValue?.fields || {}}
 }
 
-// `edits` carries the name and place as you left them on the review page, so you can fix
-// or blank them before they go on the clock.
-// public/index lists which minutes have approved drawings and how many, so the site can
-// learn that in one small read. Keep it in step with the hour documents.
-async function syncIndex(hour, minutes) {
-  const doc = await firestore("GET", `${base}/public/index`)
-  const counts = Object.fromEntries(Object.entries(doc?.fields?.minutes?.mapValue?.fields || {}).map(([m, v]) => [m, Number(v.integerValue)]))
-  for (let m = hour*60; m < hour*60 + 60; m++) delete counts[m]
-  for (const [m, drawings] of Object.entries(minutes)) if (drawings.length) counts[m] = drawings.length
-  await firestore("PATCH", `${base}/public/index`, {fields: {minutes: {mapValue: {fields:
-    Object.fromEntries(Object.entries(counts).map(([m, n]) => [m, {integerValue: String(n)}]))}}}})
+// The hour, its public counts and the pending drawing must change together.
+// A stale snapshot fails the entire commit, so retry using the latest drawings.
+async function changeMinute(minute, edit, submission) {
+  const hour = hourOf(minute)
+  const hourName = `${documents}/public/hour-${hour}`
+  const indexName = `${documents}/public/index`
+  const version = doc => doc ? {updateTime: doc.updateTime} : {exists: false}
+  for (let attempt = 0; ; attempt++) {
+    const [{doc, minutes}, index] = await Promise.all([
+      readHour(hour), firestore("GET", `${base}/public/index`)
+    ])
+    const drawings = minutes[minute]?.arrayValue.values || []
+    edit(drawings)
+    if (drawings.length) minutes[minute] = {arrayValue: {values: drawings}}
+    else delete minutes[minute]
+
+    const fields = {minutes: {mapValue: {fields: minutes}}}
+    if (JSON.stringify(fields).length > hourCap) throw new Error("This hour is full; remove a published drawing first.")
+    const counts = index?.fields?.minutes?.mapValue?.fields || {}
+    for (let m = hour * 60; m < hour * 60 + 60; m++) {
+      const count = minutes[m]?.arrayValue.values?.length
+      if (count) counts[m] = {integerValue: String(count)}
+      else delete counts[m]
+    }
+    const writes = [
+      {update: {name: hourName, fields}, currentDocument: version(doc)},
+      {update: {name: indexName, fields: {minutes: {mapValue: {fields: counts}}}}, currentDocument: version(index)}
+    ]
+    if (submission) writes.push({delete: submission.name, currentDocument: version(submission)})
+    try {
+      await firestore("POST", `${base}:commit`, {writes})
+      return
+    } catch (error) {
+      if (attempt >= 5 || !["ABORTED", "FAILED_PRECONDITION", "ALREADY_EXISTS", "NOT_FOUND"].includes(error.code)) throw error
+      if (submission && !await firestore("GET", `${base}/submissions/${submission.name.split("/").pop()}`)) {
+        throw new Error("Already handled")
+      }
+      await new Promise(resolve => setTimeout(resolve, (20 + Math.random() * 40) * 2 ** attempt))
+    }
+  }
 }
 
 async function approve(id, edits = {}) {
   const doc = await firestore("GET", `${base}/submissions/${id}`)
   if (!doc) throw new Error("Already handled")
   const minute = Number(doc.fields.minute.integerValue)
-  const minutes = await readHour(hourOf(minute))
-  const tidy = (value, max) => String(value ?? "").trim().slice(0, max)
-  ;(minutes[minute] ??= []).push({
-    strokes: doc.fields.strokes.stringValue, at: doc.fields.createdAt.timestampValue,
-    name: tidy(edits.name ?? doc.fields.name?.stringValue, 24), place: tidy(edits.place ?? doc.fields.place?.stringValue, 40),
-  })
-  await writeHour(hourOf(minute), minutes)
-  await syncIndex(hourOf(minute), minutes)
-  await firestore("DELETE", `${base}/submissions/${id}`)
+  const name = String(edits.name ?? doc.fields.name?.stringValue ?? "").trim().slice(0, 24)
+  const place = String(edits.place ?? doc.fields.place?.stringValue ?? "").trim().slice(0, 40)
+  const fields = {strokes: doc.fields.strokes, at: doc.fields.createdAt}
+  if (name) fields.name = {stringValue: name}
+  if (place) fields.place = {stringValue: place}
+  await changeMinute(minute, drawings => drawings.push({mapValue: {fields}}), doc)
 }
 
 async function published() {
   const list = []
   for (let hour = 0; hour < 12; hour++) {
-    for (const [minute, drawings] of Object.entries(await readHour(hour))) {
-      drawings.forEach((d, index) => list.push({minute: Number(minute), index, at: d.at, name: d.name, place: d.place, strokes: JSON.parse(d.strokes)}))
+    const {minutes} = await readHour(hour)
+    for (const [minute, entry] of Object.entries(minutes)) {
+      const drawings = entry.arrayValue.values || []
+      drawings.forEach(({mapValue: {fields}}, index) => list.push({
+        minute: Number(minute), index, at: fields.at.timestampValue,
+        name: fields.name?.stringValue || "", place: fields.place?.stringValue || "",
+        strokes: JSON.parse(fields.strokes.stringValue)
+      }))
     }
   }
   return list.sort((a, b) => a.minute - b.minute)
 }
 
-async function unpublish(minute, index) {
-  const minutes = await readHour(hourOf(minute))
-  minutes[minute]?.splice(index, 1)
-  await writeHour(hourOf(minute), minutes)
-  await syncIndex(hourOf(minute), minutes)
+async function unpublish(minute, index, at) {
+  // Older review tabs send just the index. Pin the timestamp before retrying.
+  let target = at
+  await changeMinute(minute, drawings => {
+    target ??= drawings[index]?.mapValue.fields.at.timestampValue
+    const position = drawings.findIndex(entry => entry.mapValue.fields.at.timestampValue === target)
+    if (position < 0) throw new Error("Already removed")
+    drawings.splice(position, 1)
+  })
 }
 
 const types = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".ttf": "font/ttf"}
@@ -143,7 +166,7 @@ http.createServer(async (req, res) => {
     if (url.pathname === "/api/published") return send(200, await published())
     if (url.pathname === "/api/approve" && req.method === "POST") { await approve(body.id, body); return send(200, {ok: true}) }
     if (url.pathname === "/api/reject" && req.method === "POST") { await firestore("DELETE", `${base}/submissions/${body.id}`); return send(200, {ok: true}) }
-    if (url.pathname === "/api/unpublish" && req.method === "POST") { await unpublish(body.minute, body.index); return send(200, {ok: true}) }
+    if (url.pathname === "/api/unpublish" && req.method === "POST") { await unpublish(body.minute, body.index, body.at); return send(200, {ok: true}) }
     const file = url.pathname === "/" ? "review/index.html" : url.pathname.slice(1)
     if (!["review/index.html", "ink.js", "courier.ttf"].includes(file)) return send(404, "not found", "text/plain")
     send(200, await readFile(path.join(root, file)), types[path.extname(file)])

@@ -194,10 +194,9 @@ const mineLabel = item => !item.status ? "saved in this browser only"
 // caption until the visitor moves.
 let arrival = null
 function showArrival() {
-  const now = localMinute()
-  if (arrival !== null && (selected !== arrival || drawing || hasDrawing(now))) arrival = null
+  if (selected !== arrival || drawing) arrival = null
   get("arrival").hidden = arrival === null
-  if (arrival !== null) get("missed").textContent = `nobody’s drawn ${label(now)},`
+  if (arrival !== null) get("missed").textContent = `nobody’s drawn ${label(localMinute())},`
 }
 get("drawNow").onclick = () => beginDrawing(localMinute())
 function render() {
@@ -254,7 +253,10 @@ function updateLiveState(now) {
   wake()
 }
 
+// A navigation cancels a pending draw request. Automatic clock ticks don't.
+let navigation = 0
 function visit(minute) {
+  navigation++
   stopFast()
   selected = dayMinute(minute)
   updateLiveState(localMinute())
@@ -271,6 +273,7 @@ function randomDrawing() {
 const hasDrawing = minute => !!(collection[cycle(minute)] || approved[Math.floor(cycle(minute)/60)]?.[cycle(minute)]?.length)
 function startFast(direction = 1) {
   if (!collection || fast || drawing || info.open) return
+  navigation++
   function advance() {
     let steps = 0
     do { selected = dayMinute(selected + direction) } while (!hasDrawing(selected) && ++steps < 720)
@@ -282,6 +285,7 @@ function startFast(direction = 1) {
 }
 
 function beginDrawing(minute = selected) {
+  navigation++
   stopFast()
   priorLive = live
   live = false
@@ -444,7 +448,7 @@ face.onclick = () => {
 async function pickGap(button) {
   if (!collection || drawing || button.disabled) return
   stopFast()
-  const start = selected
+  const start = navigation
   const dialog = button.closest("dialog")
   const gaps = []
   for (let m = 0; m < 720; m++) if (!hasDrawing(m)) gaps.push(m)
@@ -456,7 +460,7 @@ async function pickGap(button) {
       // Keep sketching available offline, as with the inline invitation.
       await loadHour(Math.floor(m / 60)).catch(() => {})
       if (drawing || fast) return
-      if (dialog ? !dialog.open : (selected !== start || info.open || intro.open)) return
+      if (navigation !== start || (dialog ? !dialog.open : info.open || intro.open)) return
       if (hasDrawing(m)) continue
       const minute = (localMinute() >= 720 ? 720 : 0) + m
       // Close in the same frame that clears the clock and opens the sketchpad.
@@ -476,6 +480,7 @@ for (const button of [get("drawRandom"), get("commission"), get("introDraw")]) {
 }
 const examples = info.querySelectorAll("[data-minute], #commission")
 get("about").onclick = () => {
+  navigation++
   if (fast) stopFast()
   for (const example of examples) example.disabled = drawing || !collection
   info.showModal()
@@ -648,11 +653,20 @@ function showSeconds() {
 
 function tick() {
   showSeconds()
-  if (!collection) return
+  if (!collection || drawing) return
   const minute = localMinute()
-  if (intro.open && arrival !== null && hasDrawing(minute)) visit(minute)
-  if (arrival !== null) showArrival()
-  if (drawing) return
+  // An automatic placeholder follows real time even after the intro closes.
+  if (arrival !== null) {
+    if (!hasDrawing(minute)) {
+      showArrival()
+      return
+    }
+    arrival = null
+    selected = minute
+    updateLiveState(minute)
+    render()
+    return
+  }
   // Keep a sketch beside the welcome card when the live clock reaches a gap.
   if (intro.open && live && minute !== selected && !hasDrawing(minute)) {
     arrival = selected

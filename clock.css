@@ -466,11 +466,20 @@ dialog#info {
   #clock #draw::after { content: ""; position: absolute; inset: -6px -24px -14px; }
 }
 
-@media (max-height: 490px) and (min-width: 520px) {
+@media (max-height: 490.98px) and (min-width: 520px) {
   #clock { grid-template-columns: 50% 50%; grid-template-rows: auto 1fr auto; }
   #clock #stage { display: contents; }
   #clock :is(#drawRandom, #redraw, #cancel, #about) { grid-column: 2; }
   #clock #face { grid-area: 1/1/4/2; width: min(44vw,86svh); }
+  /* The pending frame wraps the canvas, so it owns the left grid column. */
+  #clock.mine:not(.drawing) #paper {
+    grid-area: 1/1/4/2;
+    width: min(42vw, calc(100svh - 94px));
+    margin-top: 18px;
+  }
+  #clock.mine:not(.drawing) #face { width: 100%; }
+  #clock.mine:not(.drawing) #stamp { white-space: normal; }
+  #arrival { white-space: normal; width: 45vw; }
   #clock #caption { grid-area: 2/2; margin: 0; }
   #clock.empty #caption { grid-area: 2/1/3/3; }
   #clock #browse { grid-area: 3/2; font-size: 15px; }
@@ -478,7 +487,7 @@ dialog#info {
   #clock #tools { grid-area: 2/2; gap: 8px; max-width: 100%; }
 }
 
-@media (max-width: 759px) and (min-height: 491px), (max-width: 519px) {
+@media (max-width: 759.98px) and (min-height: 491px), (max-width: 519.98px) {
   /* Phones: one column. The prompt, the canvas, the tools, the note, and then, once
      there's something drawn, the name fields and the send button. */
   #clock.drawing { grid-template-rows: 44px 1fr; }
@@ -581,10 +590,10 @@ body:has(#intro[open]) {
 #intro .introActions { display: flex; justify-content: space-between; flex-wrap: wrap; margin-top: 8px; }
 #intro #introDraw { color: #2143ab; }
 #intro button:hover { text-decoration-thickness: 2px; }
-@media (max-width: 759px) and (min-height: 491px), (max-width: 519px) {
+@media (max-width: 759.98px) and (min-height: 491px), (max-width: 519.98px) {
   body:has(#intro[open]) {
     --intro-width: min(calc(100vw - 36px), 420px);
-    --intro-space: clamp(0px, 100svh - 432px, 37svh);
+    --intro-space: clamp(0px, 100svh - 490px, 37svh);
     --intro-face: min(64vw, calc(var(--intro-space) - 16px));
   }
   #clock:has(+ #intro[open]) {
@@ -604,7 +613,18 @@ body:has(#intro[open]) {
   #intro p { margin-top: 14px; }
   .introActions { font-size: clamp(14px, 4.3vw, 16px); }
 }
-@media (min-width: 520px) and (max-height: 490px) {
+@media (max-width: 519.98px) and (max-height: 650px), (max-width: 350px) {
+  #intro { padding: 18px 14px 6px; font-size: 15px; line-height: 1.3; }
+  #intro p { margin-top: 10px; }
+  #introTitle { font-size: 20px; }
+  body:has(#intro[open]) { --intro-space: clamp(0px, 100svh - 455px, 34svh); }
+}
+@media (max-width: 350px) {
+  #intro { font-size: 14px; line-height: 1.25; }
+  body:has(#intro[open]) { --intro-space: clamp(0px, 100svh - 440px, 34svh); }
+}
+@media (min-width: 520px) and (max-height: 490.98px),
+       (min-width: 760px) and (max-height: 540px) {
   body:has(#intro[open]) {
     --intro-width: min(59vw, 440px);
     --intro-face: min(30vw, 52svh);
@@ -613,4 +633,11 @@ body:has(#intro[open]) {
   #clock:has(+ #intro[open]) #caption { display: none; }
   #intro { padding: 14px 18px 4px; font-size: 15px; line-height: 1.25; }
   #intro p { margin-top: 8px; }
+}
+@media (min-width: 520px) and (max-height: 370px),
+       (min-width: 520px) and (max-width: 620px) and (max-height: 410px) {
+  body:has(#intro[open]) { --intro-width: min(62vw, 440px); }
+  #intro { font-size: 14px; line-height: 1.15; max-height: calc(100svh - 18px); padding: 10px 14px 0; }
+  #introTitle { font-size: 18px; }
+  #intro p { margin-top: 6px; }
 }
