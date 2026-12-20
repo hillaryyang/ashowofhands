@@ -40,6 +40,22 @@ function rememberSketch(strokes) {
 function forgetSketch() {
   try { sessionStorage.removeItem(sketchKey) } catch { /* fine without storage */ }
 }
+// Tapping back sets an unfinished sketch aside instead of throwing it away. Drawing that
+// minute again (in this tab) picks it up where it was left.
+const asideKey = "everyone:setAside"
+function setAside(minute, strokes) {
+  try {
+    if (strokes.some(([xs]) => xs.length)) sessionStorage.setItem(asideKey, JSON.stringify({minute, strokes}))
+    else sessionStorage.removeItem(asideKey)
+  } catch { /* fine without storage */ }
+}
+function sketchAside() {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(asideKey))
+    if (Number.isInteger(kept?.minute) && kept.strokes?.length) return kept
+  } catch { /* fine without storage */ }
+  return null
+}
 const pad = sketchpad(face, (strokes, canRestore = false, inStroke = false) => {
   // Dismiss the keyboard on edits without discarding the artist's name.
   if (document.activeElement === get("byName")) get("byName").blur()
@@ -311,6 +327,12 @@ function beginDrawing(minute = selected) {
     get("byName").value = last.name || ""
   } catch { /* fine without storage */ }
   pad.begin()
+  const aside = sketchAside()
+  if (aside && cycle(aside.minute) === cycle(minute)) {
+    // From here on it is the sketch in progress again.
+    try { sessionStorage.removeItem(asideKey) } catch { /* fine without storage */ }
+    pad.restore(aside.strokes)
+  }
   get("target").focus({preventScroll:true})
 }
 
@@ -396,23 +418,46 @@ card.onsubmit=event=>{
   const minute=cycle(savedMinute)
   const by={name:get("byName").value.trim().slice(0,24)}
   try { localStorage.setItem("everyone:signature",JSON.stringify(by)) } catch { /* fine without storage */ }
-  const item={mine:true,strokes:pad.finish(),status:"sending…",...by}
+  const item={mine:true,strokes:pad.finish(),status:sending,id:crypto.randomUUID(),...by}
   collection[minute]=item
-  const persist=()=>{
-    try { localStorage.setItem(storageKey(minute),JSON.stringify(item)); return true } catch { return false }
-  }
-  const persisted=persist()
+  const persisted=keep(minute,item)
   closeDrawing(true)
   if (!persisted) get("origin").textContent="Storage full or unavailable. Saved for this visit only."
-  submit(minute,item.strokes,by).then(
+  send(minute,item)
+}
+const sending="sending…", unsent="couldn’t send. saved in this browser only"
+const inFlight=new WeakSet()
+function keep(minute,item) {
+  try { localStorage.setItem(storageKey(minute),JSON.stringify(item)); return true } catch { return false }
+}
+function send(minute,item) {
+  inFlight.add(item)
+  return submit(minute,item.strokes,{name:item.name},item.id).then(
     ()=>{ item.status="pending review" },
-    ()=>{ item.status="couldn’t send. saved in this browser only" },
+    ()=>{ item.status=unsent },
   ).finally(()=>{
-    persist()
+    inFlight.delete(item)
+    keep(minute,item)
     if (collection[cycle(selected)]===item && !drawing) get("stamp").textContent=mineLabel(item)
   })
 }
-get("cancel").onclick=()=>{pad.finish(); closeDrawing(false)}
+// A drawing that never reached the queue (no signal, or the tab closed mid-send) is still
+// in this browser. Try it again on a later visit and when the connection comes back.
+let resending=false
+async function resend() {
+  if (!collection || resending) return
+  resending=true
+  try {
+    for (let minute=0;minute<720;minute++) {
+      const item=collection[minute]
+      if (!item?.mine || inFlight.has(item) || (item.status!==sending && item.status!==unsent)) continue
+      if (!item.id) { item.id=crypto.randomUUID(); keep(minute,item) }
+      await send(minute,item)
+    }
+  } finally { resending=false }
+}
+window.addEventListener("online",resend)
+get("cancel").onclick=()=>{setAside(savedMinute, pad.finish()); closeDrawing(false)}
 get("undo").onclick=pad.undo
 get("clear").onclick=pad.clear
 get("draw").onclick=get("redraw").onclick=()=>beginDrawing()
@@ -468,7 +513,10 @@ async function pickGap(button) {
   const dialog = button.closest("dialog")
   button.disabled = true
   const named = button.id === "introDraw" ? introMissing : null
-  const wanted = button.id === "introDraw" ? [localMinute(), named].filter(minute => minute !== null).map(cycle) : []
+  // The other draw buttons go back to a sketch that was set aside, if its minute is still free.
+  const aside = sketchAside()
+  const wanted = button.id === "introDraw" ? [localMinute(), named].filter(minute => minute !== null).map(cycle)
+    : aside ? [cycle(aside.minute)] : []
   try {
     while (true) {
       const m = wanted.shift() ?? randomMissingMinute()
@@ -793,6 +841,7 @@ async function load() {
   }
   get("drawRandom").disabled = false
   for (const example of examples) example.disabled = false
+  resend()
   // A sketch resumed after a reload is already on screen; leaving it goes back to
   // whatever the clock would have opened on.
   if (drawing) { priorLive = live; return }

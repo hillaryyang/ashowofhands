@@ -6,14 +6,14 @@ const key = "AIzaSyCKb3lnQub9WZ_RGgrw4RNYX9PcDzscSdE"
 const database = `projects/${project}/databases/(default)/documents`
 const dailyLimit = 20
 
-export async function submit(minute, strokes, by = {}) {
+// A drawing keeps one id, so sending it again after a dropped connection can't add it twice.
+export async function submit(minute, strokes, by = {}, id = crypto.randomUUID()) {
   const today = new Date().toISOString().slice(0, 10)
   const tally = JSON.parse(localStorage.getItem("everyone:sent") || "{}")
   if (tally.day !== today) { tally.day = today; tally.count = 0 }
   if (tally.count >= dailyLimit) throw new Error("daily limit")
   const text = JSON.stringify(strokes)
   if (text.length >= 60000) throw new Error("too big")
-  const id = crypto.randomUUID()
   const response = await fetch(`https://firestore.googleapis.com/v1/${database}:commit?key=${key}`, {
     method: "POST",
     headers: {"Content-Type": "application/json"},
@@ -29,7 +29,8 @@ export async function submit(minute, strokes, by = {}) {
       currentDocument: {exists: false},
     }]}),
   })
-  if (!response.ok) throw new Error("queue refused " + response.status)
+  // 409: this drawing is already in the queue from an earlier try.
+  if (!response.ok && response.status !== 409) throw new Error("queue refused " + response.status)
   tally.count++
   localStorage.setItem("everyone:sent", JSON.stringify(tally))
   return id
