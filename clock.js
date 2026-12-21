@@ -767,8 +767,15 @@ intro.onclose = () => {
   wake()
 }
 get("introClose").onclick = get("introView").onclick = () => intro.close()
-// Leaving through a link can unload the page before the dialog's close event fires.
-for (const link of intro.querySelectorAll("a")) link.onclick = () => { rememberIntro(); intro.close() }
+// A link in the card leaves the card up until the next page replaces this one, so the
+// bare clock never flashes in between. The card is put away as the page is hidden, for
+// when Back brings this page out of the browser's cache.
+let leavingByLink = false
+for (const link of intro.querySelectorAll("a")) link.onclick = () => { rememberIntro(); leavingByLink = true }
+window.addEventListener("pagehide", () => {
+  if (leavingByLink && intro.open) intro.close()
+  leavingByLink = false
+})
 intro.addEventListener("click", event => {
   if (event.target !== intro) return
   const box = intro.getBoundingClientRect()
