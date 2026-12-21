@@ -4,6 +4,15 @@ import {submit, approvedHour, approvedIndex, galleryDrawings, drawingId, setVisi
 import {readHands} from "./hands.js"
 
 const get = id => document.getElementById(id)
+// In-app browsers on iPhones (X, Instagram and the like) cover the bottom of the page with
+// their own toolbar. The drawing screen keeps its send button clear of it (see clock.css).
+{
+  const agent = navigator.userAgent
+  const named = /Twitter|Instagram|FBAN|FBAV|LinkedInApp|Snapchat|musical_ly|Bytedance|TikTok|Line\//.test(agent)
+  if (/iPhone|iPod/.test(agent) && !navigator.standalone && (named || !/Safari\//.test(agent))) {
+    document.documentElement.classList.add("inapp")
+  }
+}
 const clock = get("clock")
 const face = get("face")
 const intro = get("intro")

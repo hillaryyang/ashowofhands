@@ -549,6 +549,30 @@ html, html body:has(#clock) {
   #clock .noteroom { margin-bottom: 2px; }
   #clock .signature { gap: 4px; }
 }
+/* In-app browsers on iPhones (X, Instagram and the like) lay their own toolbar over the
+   bottom of the page while reporting the full height, so the send button sat underneath
+   it with nothing to scroll. There the drawing screen packs to the top, plans for a
+   shorter window so the bottom stays clear, and can scroll a little. */
+@media (max-width: 759.98px) and (min-height: 491px), (max-width: 519.98px) {
+  html.inapp #clock.drawing {
+    --covered: 96px;
+    min-height: calc(100svh + 48px);
+    grid-template-rows: 44px auto auto auto auto;
+    align-content: start;
+    row-gap: 4px;
+  }
+  html.inapp #clock.drawing #stage { display: contents; }
+  html.inapp #clock.drawing .prompt { grid-area: 2 / 1; }
+  html.inapp #clock.drawing #target { font-size: clamp(18px, 5.6vw, 22px); }
+  html.inapp #clock.drawing #paper {
+    grid-area: 3 / 1;
+    width: clamp(140px, calc(100svh - 298px - var(--covered)), calc(100vw - 40px));
+  }
+  html.inapp #clock.drawing .buttons { grid-area: 4 / 1; }
+  html.inapp #clock.drawing .feedback { grid-area: 5 / 1; }
+  html.inapp #clock.drawing .noteroom { margin-bottom: 2px; }
+  html.inapp #clock.drawing .signature { gap: 4px; }
+}
 @media (min-width: 520px) and (max-height: 490.98px) {
   #clock .signature { gap: 4px; }
   #clock .noteroom { margin-bottom: 4px; }
