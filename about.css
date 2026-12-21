@@ -1,0 +1,96 @@
+#info, #info * { box-sizing: border-box; font-family: inherit; margin-block: 0; }
+#info :is(a,button) {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#info :focus-visible { outline: none; text-decoration-thickness: 2px; }
+#info button.close { width: 44px; min-height: 44px; font: 24px/1 Arial, sans-serif; text-decoration: none; }
+#info button.close:focus-visible { outline: 1px dotted currentColor; outline-offset: -8px; }
+@media (hover: hover) {
+  #info button:hover, #info a:hover { color: #1e43b1; }
+}
+dialog#info {
+  line-height: 1.45;
+  color: #171717;
+  background: white;
+  width: min(850px,92vw);
+  max-height: 90svh;
+  margin: auto;
+  border: 1.5px solid #151515;
+  box-shadow: 6px 6px 0 #151515;
+  padding: 14px 42px 36px;
+  font-size: 16.5px;
+}
+#info::backdrop { background: #fffE; }
+/* The close button sits up in the corner, outside the text's margins. */
+#info form { text-align: right; margin: -12px -40px 0 0; }
+#info p { margin-top: 16px; }
+#info form + p { margin-top: 6px; }
+/* The how-to names the keyboard on a computer and the on-screen arrows on a touch screen. */
+#info .touch { display: none; }
+@media (hover: none) {
+  #info .keys { display: none; }
+  #info .touch { display: inline; }
+}
+#info .example {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  vertical-align: baseline;
+}
+#info .example:disabled { color: inherit; text-decoration: none; cursor: default; }
+/* Keeps a comma or period on the same line as the word before it. */
+#info .nb { white-space: nowrap; }
+#info .oddword {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  vertical-align: baseline;
+  text-decoration-style: dotted;
+}
+#info .oddword:hover, #info .oddword[aria-expanded="true"] { color: inherit; text-decoration-style: solid; }
+#peek {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  width: 168px;
+  padding: 10px 10px 8px;
+  background: white;
+  border: 1.5px solid #151515;
+  box-shadow: 4px 4px 0 #151515;
+  text-align: center;
+  pointer-events: none;
+}
+#peek[hidden] { display: none; }
+#peek .faces { display: grid; grid-template-columns: repeat(var(--columns, 1), 1fr); gap: 4px; }
+#peek canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+#peek.many { width: min(312px, calc(100vw - 64px)); }
+#peek .where { margin-top: 4px; font-size: 12px; color: #6a6a6a; }
+#info details { margin-top: 18px; font-size: 15px; }
+#info details + details { margin-top: 12px; }
+/* A folding section is marked with a typed + (closed) or − (open); its text lines up
+   under the heading's words. */
+#info details p { margin-top: 8px; padding-left: 2ch; }
+#info summary { -webkit-tap-highlight-color: transparent; cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 1ch; }
+#info summary::-webkit-details-marker { display: none; }
+#info summary::before { content: "+"; flex: none; width: 1ch; text-align: center; color: #6a6a6a; }
+#info details[open] summary::before { content: "−"; }
+#info .source { font-size: 14px; color: #606060; }
+
+@media (max-width: 600px) {
+  /* The about box uses nearly the whole phone screen, with slimmer margins so lines
+     aren't cramped, and its close button stays in reach while you scroll. */
+  dialog#info { width: calc(100vw - 20px); max-width: none; max-height: calc(100svh - 24px); padding: 0 20px 24px; font-size: 16px; }
+  #info form { position: sticky; top: 0; z-index: 3; /* above an open popup */ margin: 0 -18px 0 0; padding-top: 2px; background: white; }
+}

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gallery · a show of hands</title>
+<link rel="icon" href="./favicon.svg">
+<link rel="preload" href="./courier.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="./gallery.css?v=hour26">
+<link rel="stylesheet" href="./about.css">
+<header>
+  <a href="./#draw">draw</a>
+  <a href="./">clock</a>
+  <button id="about" aria-haspopup="dialog">about</button>
+</header>
+<main>
+  <section aria-label="Find a drawing">
+    <div class="title">
+      <h1>gallery</h1>
+      <label class="searchField">
+        <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12.4 12.5 18 18"/></svg>
+        <input type="search" id="search" placeholder="search by name or time" aria-label="Search drawings by name or time" autocomplete="off">
+      </label>
+    </div>
+    <nav aria-label="Gallery views">
+      <button data-view="all" aria-pressed="false"><span>all drawings</span></button>
+      <button data-view="missing" aria-pressed="false"><span>missing minutes</span></button>
+    </nav>
+    <script>
+      // Set the selected tab before the gallery module or drawing data loads.
+      {
+        const missing = new URLSearchParams(location.search).get("view") === "missing"
+        const selected = missing ? "missing" : "all"
+        document.querySelector(`[data-view="${selected}"]`).setAttribute("aria-pressed", "true")
+        if (missing) {
+          const search = document.getElementById("search")
+          search.placeholder = "search by time"
+          search.setAttribute("aria-label", search.placeholder)
+        }
+      }
+    </script>
+    <p id="note" hidden>can’t find yours? i moved a few drawings to the time their hands showed. try searching your name if you signed it!</p>
+  </section>
+  <p id="status" class="loading" role="status">loading...</p>
+  <button id="retry" hidden>try again</button>
+  <div id="grid"></div>
+  <section id="hours" aria-label="Missing minutes by hour" hidden>
+    <div class="hourNav">
+      <button id="earlierHour" aria-label="Previous hour"><svg viewBox="0 0 26 14" aria-hidden="true"><path d="M24.5 6.55C19 7.75 12.5 6.15 2.4 7.55M7.8 2.35C5.6 4.45 4 5.75 2.2 7.55c2 1.3 3.6 2.6 5.9 4.5"/></svg></button>
+      <h2 id="hourRange" aria-live="polite"></h2>
+      <button id="laterHour" aria-label="Next hour"><svg viewBox="0 0 26 14" aria-hidden="true"><path d="M1.6 7.32C8 6.02 14 8.02 23.6 6.62M18.3 2.02c2 1.9 3.6 3 5.5 4.6-2.2 1.6-3.7 3-5.3 5.2"/></svg></button>
+    </div>
+    <div id="hourGrid"></div>
+    <p id="hourNote" role="status"></p>
+  </section>
+</main>
+<dialog aria-labelledby="minute" id="viewer">
+  <button id="closeBackdrop" type="button" tabindex="-1" aria-label="Close drawing"></button>
+  <div class="viewerPanel">
+    <div class="top" id="viewerTop" tabindex="-1" autofocus><button id="close">back</button><span id="position" aria-live="polite"></span></div>
+    <div class="stage">
+      <button id="prev" aria-label="Previous drawing"><svg viewBox="0 0 26 14" aria-hidden="true"><path d="M24.5 6.55C19 7.75 12.5 6.15 2.4 7.55M7.8 2.35C5.6 4.45 4 5.75 2.2 7.55c2 1.3 3.6 2.6 5.9 4.5"/></svg></button>
+      <button id="play" aria-label="Replay drawing"><canvas width="920" height="920"></canvas></button>
+      <button id="next" aria-label="Next drawing"><svg viewBox="0 0 26 14" aria-hidden="true"><path d="M1.6 7.32C8 6.02 14 8.02 23.6 6.62M18.3 2.02c2 1.9 3.6 3 5.5 4.6-2.2 1.6-3.7 3-5.3 5.2"/></svg></button>
+    </div>
+    <h2 id="minute"></h2>
+    <div id="byline"></div>
+    <div class="tools"><button id="replay">replay</button><a id="goClock" hidden><span class="clockActionDesktop">go to clock</span><span class="clockActionMobile">see on clock</span></a><button id="copy">copy link</button></div>
+    <span id="feedback" role="status"></span>
+  </div>
+</dialog>
+<script type="module" src="./gallery.js?v=hour17"></script>
+</html>

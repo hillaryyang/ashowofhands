@@ -1,3 +1,10 @@
+// Names and minutes change during review. The submission time and ink stay together.
+export function drawingId(item) {
+  let hash = 0
+  for (const ch of JSON.stringify(item.strokes)) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) >>> 0
+  return Date.parse(item.date ?? item.at).toString(36) + "-" + hash.toString(36)
+}
+
 // Quick, Draw! stores each stroke as three parallel arrays of x, y and milliseconds.
 export function paint(canvas, strokes, until = Infinity, weight, ink = "#211f1b") {
   const ctx = canvas.getContext("2d")
@@ -24,6 +31,8 @@ export function paint(canvas, strokes, until = Infinity, weight, ink = "#211f1b"
   ctx.lineWidth = size * (weight ?? (size < 300 ? .031 : .013)) / scale
   drawStrokes(ctx, strokes, until)
   ctx.restore()
+  // The review dial uses this same mapping, even when the sketch is off-center.
+  return {scale, centerX:(left+right)/2, centerY:(top+bottom)/2}
 }
 
 // Re-times a sketch drawn on the pad so the pen moves at one steady speed, with only a beat

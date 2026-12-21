@@ -173,6 +173,19 @@ export function readHands(strokes, target) {
   return {minute:reading.minute, matches:false, ...(reading === swapped ? off(short, long) : off(long, short))}
 }
 
+// Place the review guide at the hand joint when it is clear. A drawing
+// without readable hands can still be compared using the face alone.
+export function reviewDial(strokes) {
+  const lines = strokes.map(([xs,ys]) => xs.map((x,i) => ({x, y:ys[i]})))
+  const face = findFace(lines)
+  if (!face.drawn) return null
+  const {hands} = findHands(lines, face, .45)
+  if (hands.length === 2 && distance(hands[0].from, hands[1].from) < .2*face.radius) {
+    return {center:box(hands.map(hand => hand.from)).mid, radius:face.radius}
+  }
+  return {center:face.center, radius:face.radius}
+}
+
 // A forgiving second opinion for the review page, never used on the site itself. It lets
 // hands start further from the middle, ignores numbers, arrowheads and other extra marks,
 // and picks whichever two lines come closest to the time asked for. Returns

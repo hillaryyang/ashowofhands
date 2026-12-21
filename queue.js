@@ -5,13 +5,31 @@ const project = "doodle-clock-hy"
 const key = "AIzaSyCKb3lnQub9WZ_RGgrw4RNYX9PcDzscSdE"
 const database = `projects/${project}/databases/(default)/documents`
 const dailyLimit = 20
+let sentToday = {}
+const visitorDate = new Intl.DateTimeFormat("en-US", {month:"short", day:"numeric", year:"numeric"})
+
+export function setVisitorCredit(element, item) {
+  const name = (item.name || "").trim()
+  const author = document.createElement("span")
+  author.className = "visitorName"
+  author.textContent = name || "anonymous"
+  author.title = author.textContent
+  const date = document.createElement("span")
+  date.textContent = " · " + visitorDate.format(new Date(item.date)).toLowerCase()
+  element.replaceChildren(author, date)
+}
+
+export {drawingId} from "./ink.js?v=2"
 
 // A drawing keeps one id, so sending it again after a dropped connection can't add it twice.
 export async function submit(minute, strokes, by = {}, id = crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2)) {
   const today = new Date().toISOString().slice(0, 10)
-  const tally = JSON.parse(localStorage.getItem("everyone:sent") || "{}")
-  if (tally.day !== today) { tally.day = today; tally.count = 0 }
-  if (tally.count >= dailyLimit) throw new Error("daily limit")
+  if (sentToday.day !== today) sentToday = {day:today, count:0}
+  try {
+    const saved = JSON.parse(localStorage.getItem("everyone:sent"))
+    if (saved?.day === today && saved.count > sentToday.count) sentToday.count = saved.count
+  } catch { /* Storage can be disabled even when the connection works. */ }
+  if (sentToday.count >= dailyLimit) throw new Error("daily limit")
   const text = JSON.stringify(strokes)
   if (text.length >= 60000) throw new Error("too big")
   const response = await fetch(`https://firestore.googleapis.com/v1/${database}:commit?key=${key}`, {
@@ -31,8 +49,8 @@ export async function submit(minute, strokes, by = {}, id = crypto.randomUUID?.(
   })
   // 409: this drawing is already in the queue from an earlier try.
   if (!response.ok && response.status !== 409) throw new Error("queue refused " + response.status)
-  tally.count++
-  localStorage.setItem("everyone:sent", JSON.stringify(tally))
+  sentToday.count++
+  try { localStorage.setItem("everyone:sent", JSON.stringify(sentToday)) } catch { /* already sent */ }
   return id
 }
 
@@ -42,7 +60,29 @@ export async function approvedHour(hour) {
   const response = await fetch(`https://firestore.googleapis.com/v1/${database}/public/hour-${hour}?key=${key}`)
   if (response.status === 404) return {}
   if (!response.ok) throw new Error("approved drawings unavailable " + response.status)
-  const doc = await response.json()
+  return readDrawings(await response.json())
+}
+
+// One public read request for the gallery. Empty hours come back as "missing".
+// The clock only needs gallery picks for hours with a pending submission.
+export async function galleryDrawings({galleryOnlyHours} = {}) {
+  const groups = galleryOnlyHours ? ["gallery"] : ["hour", "gallery"]
+  const hourNumbers = galleryOnlyHours ?? Array.from({length:12}, (_, i) => i)
+  const documents = groups.flatMap(group =>
+    hourNumbers.map(hour => `${database}/public/${group}-${hour}`))
+  const response = await fetch(`https://firestore.googleapis.com/v1/${database}:batchGet?key=${key}`, {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({documents})
+  })
+  if (!response.ok) throw new Error("gallery unavailable " + response.status)
+  const hours = {}, extras = {}
+  for (const {found, error} of await response.json()) {
+    if (error) throw new Error("gallery unavailable")
+    if (found) Object.assign(found.name.includes("/public/hour-") ? hours : extras, readDrawings(found))
+  }
+  return {hours, extras}
+}
+
+function readDrawings(doc) {
   const minutes = {}
   for (const [minute, value] of Object.entries(doc.fields?.minutes?.mapValue?.fields || {})) {
     minutes[minute] = (value.arrayValue.values || []).map(entry => ({

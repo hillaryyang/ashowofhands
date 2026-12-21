@@ -1,16 +1,12 @@
-import {paint, sketchpad, evenly} from "./ink.js"
-import {submit, approvedHour, approvedIndex} from "./queue.js"
+import {info, originalCredit, showProgress} from "./about.js"
+import {paint, sketchpad, evenly} from "./ink.js?v=2"
+import {submit, approvedHour, approvedIndex, galleryDrawings, drawingId, setVisitorCredit} from "./queue.js?v=credit6"
 import {readHands} from "./hands.js"
 
 const get = id => document.getElementById(id)
 const clock = get("clock")
 const face = get("face")
-const info = get("info")
 const intro = get("intro")
-const regions = new Intl.DisplayNames(["en"], { type: "region" })
-const dateFormat = new Intl.DateTimeFormat("en", {month:"long",year:"numeric", timeZone:"UTC"})
-// Visitor drawings are recent, so they say the day too, as it was where you are.
-const dayFormat = new Intl.DateTimeFormat("en", {month:"long",day:"numeric",year:"numeric"})
 const localMinute = () => {
   const now = new Date()
   return now.getHours()*60+now.getMinutes()
@@ -23,6 +19,8 @@ const label = minute => time(minute)+" "+period(minute)
 const storageKey = minute => "everyone:minute:"+cycle(minute)
 
 let collection
+let originalMinutes
+let minutesRemaining
 let selected = localMinute()
 let live = true
 let drawing = false
@@ -31,32 +29,48 @@ let fast = null
 let priorLive = true
 let savedMinute
 
-// A sketch in progress is remembered for this tab, so a reload comes back to the drawing
-// screen with the same minute and the same lines.
+// Keep the signature with its sketch, including an intentionally blank name.
 const sketchKey = "everyone:sketching"
+let activeDraft
+function saveDraft() {
+  if (!activeDraft) return
+  activeDraft.name = get("byName").value
+  try { sessionStorage.setItem(sketchKey, JSON.stringify(activeDraft)) } catch { /* fine without storage */ }
+}
+get("byName").addEventListener("input", saveDraft)
 function rememberSketch(strokes) {
-  try {
-    if (drawing) sessionStorage.setItem(sketchKey, JSON.stringify({minute: savedMinute, strokes}))
-  } catch { /* fine without storage */ }
+  if (!drawing) return
+  activeDraft = {minute:savedMinute, strokes}
+  saveDraft()
 }
 function forgetSketch() {
+  activeDraft = null
   try { sessionStorage.removeItem(sketchKey) } catch { /* fine without storage */ }
 }
 // Tapping back sets an unfinished sketch aside instead of throwing it away. Drawing that
 // minute again (in this tab) picks it up where it was left.
 const asideKey = "everyone:setAside"
-function setAside(minute, strokes) {
+function savedDrafts() {
   try {
-    if (strokes.some(([xs]) => xs.length)) sessionStorage.setItem(asideKey, JSON.stringify({minute, strokes}))
+    const stored = JSON.parse(sessionStorage.getItem(asideKey))
+    // Older versions stored just the latest draft.
+    return (Array.isArray(stored) ? stored : [stored])
+      .filter(draft => Number.isInteger(draft?.minute) && Array.isArray(draft.strokes) && draft.strokes.length)
+  } catch {
+    return []
+  }
+}
+function setAside(minute, strokes, name) {
+  try {
+    const drafts = savedDrafts().filter(draft => cycle(draft.minute) !== cycle(minute))
+    if (strokes.some(([xs]) => xs.length)) drafts.push({minute, strokes, name})
+    if (drafts.length) sessionStorage.setItem(asideKey, JSON.stringify(drafts))
     else sessionStorage.removeItem(asideKey)
   } catch { /* fine without storage */ }
 }
-function sketchAside() {
-  try {
-    const kept = JSON.parse(sessionStorage.getItem(asideKey))
-    if (Number.isInteger(kept?.minute) && kept.strokes?.length) return kept
-  } catch { /* fine without storage */ }
-  return null
+function sketchAside(minute) {
+  const drafts = savedDrafts()
+  return minute === undefined ? drafts.at(-1) : drafts.find(draft => cycle(draft.minute) === cycle(minute))
 }
 const pad = sketchpad(face, (strokes, canRestore = false, inStroke = false) => {
   // Dismiss the keyboard on edits without discarding the artist's name.
@@ -105,7 +119,8 @@ function updateFeedback(strokes) {
   get("target").textContent = "draw " + label(savedMinute)
   face.setAttribute("aria-label","Draw a clock showing " + label(savedMinute))
   get("notice").textContent = drawingNote(guess, strokes)
-  get("save").textContent = get("send").textContent = override ? "send anyway →" : "submit →"
+  const action = override ? "send anyway" : "submit"
+  for (const label of clock.querySelectorAll(".submitLabel")) label.textContent = action
 }
 
 // Hints live behind the ink and are never part of the submitted strokes.
@@ -132,40 +147,49 @@ get("hint").onclick = () => setGuide((Number(get("paper").dataset.guide)+1)%3)
 // minute has several, each visit to it picks one at random.
 const approved = {}
 const pendingHours = {}
-function loadHour(hour) {
-  if (approved[hour]) return Promise.resolve(approved[hour])
+function loadHour(hour, refresh = false) {
+  if (!refresh && approved[hour]) return Promise.resolve(approved[hour])
   return pendingHours[hour] ??= approvedHour(hour).then(minutes => {
-    approved[hour] = minutes
-    settlePending(hour, minutes)
     const current = cycle(selected)
-    if (!collection[current] && minutes[current]?.length) render()
+    const waiting = !collection[current] && !approved[hour]?.[current]?.length
+    approved[hour] = minutes
+    settlePending(minutes)
+    if (Object.values(minutes).some(items => items.length)) get("random").disabled = false
+    if (waiting && minutes[current]?.length) render()
     return minutes
   }).finally(() => { delete pendingHours[hour] })
 }
-// Your own drawing shows as "pending review" from a copy kept in this browser. Once it has
-// been approved it is in the public set, so the private copy goes away and you see what
-// everyone else sees.
+// A reviewer can change both the name and the time. The public drawing keeps
+// the original strokes, including pen timing, even for a gallery-only pick.
+const pendingReviews = new Map()
 const lines = strokes => JSON.stringify(strokes.map(([xs, ys]) => [xs, ys]))
-function settlePending(hour, minutes) {
-  if (!collection) return
-  let settled = false
-  for (let minute = hour * 60; minute < hour * 60 + 60; minute++) {
+function settlePending(minutes, galleryOnly = false) {
+  if (!pendingReviews.size) return
+  const published = new Set(Object.values(minutes).flat().map(item => JSON.stringify(item.strokes)))
+  for (const [minute, ink] of pendingReviews) {
     const own = collection[minute]
-    if (!own?.mine || !minutes[minute]?.length) continue
-    const mine = lines(own.strokes)
-    if (!minutes[minute].some(item => lines(item.strokes) === mine)) continue
+    // Older same-minute approvals may have been retimed.
+    if (!published.has(ink)) {
+      if (galleryOnly || !minutes[minute]?.some(item => lines(item.strokes) === lines(own.strokes))) continue
+    }
+    pendingReviews.delete(minute)
     delete collection[minute]
-    try { localStorage.removeItem(storageKey(minute)) } catch { /* fine without storage */ }
-    settled = true
+    try {
+      const key = storageKey(minute)
+      const stored = JSON.parse(localStorage.getItem(key))
+      if (stored?.id === own.id && JSON.stringify(stored?.strokes) === ink) localStorage.removeItem(key)
+    } catch { /* fine without storage */ }
+    if (shownItem === own) render()
   }
-  if (settled) render()
 }
 let shownItem
+let linkedDrawing
 // How many approved visitor drawings each minute has, from the public index: {"221": 2, …}.
 let visitorCount = {}
 // A visitor's drawing shows in place of Google's for the same minute.
 function itemFor(minute) {
   const m = cycle(minute)
+  if (linkedDrawing?.minute === m) return linkedDrawing.item
   const kept = collection[m]
   if (kept?.mine) return kept
   const hour = Math.floor(m / 60)
@@ -214,6 +238,17 @@ const mineLabel = item => !item.status ? "saved in this browser only"
   : item.status === "waiting for review" ? "pending review" // saved before the wording changed
   : item.status
 
+// The gallery shortcut belongs to the confirmation, not later visits to this minute.
+let confirmation
+function showSubmissionLinks(item) {
+  if (item !== confirmation) confirmation = null
+  get("submissionLinks").hidden = !item?.mine
+  // Reserve the gallery link's space until the send finishes.
+  get("seeGallery").hidden = !confirmation || (item.status !== sending && item.status !== "pending review")
+  get("seeGallery").style.visibility = item?.status === sending ? "hidden" : ""
+  clock.classList.toggle("sending", item?.status === sending)
+}
+
 // When the page opens on a random drawing because nobody drew the real minute, `arrival`
 // holds the minute it landed on. A small invitation to draw the real minute shows under the
 // caption until the visitor moves.
@@ -224,12 +259,11 @@ function showArrival() {
   if (arrival !== null) get("missed").textContent = `nobody’s drawn ${label(localMinute())},`
 }
 get("drawNow").onclick = () => beginDrawing(localMinute())
-function render() {
+function render(picked) {
   if (!collection || drawing) return
   showArrival()
   cancelAnimationFrame(frame)
-  const item = shownItem = itemFor(selected)
-  get("loading").hidden = true
+  const item = shownItem = picked ?? itemFor(selected)
   get("browse").hidden = false
   get("blank").hidden = !!item
   clock.classList.toggle("empty", !item)
@@ -239,29 +273,28 @@ function render() {
   showSeconds()
   face.hidden = !item
   get("credit").hidden = !item
-  get("redraw").hidden = get("another").hidden = !item?.mine
+  get("redraw").hidden = !item?.mine
+  showSubmissionLinks(item)
   clock.classList.toggle("mine", !!item?.mine)
+  get("stamp").textContent = item?.mine ? mineLabel(item) : ""
   get("stage").setAttribute("aria-label",label(selected))
   if (!item) return
 
   face.setAttribute("aria-label","Replay sketch for "+label(selected))
   face.setAttribute("role","button")
   face.tabIndex = 0
-  // Who drew it goes on its own line above, when there's anyone to name.
-  const signed = [item.name, item.place].filter(Boolean).join(" · ").toLowerCase()
-  get("byline").textContent = ""
-  if (item.mine) {
-    // Your own drawing: your name if you gave one, otherwise just you.
+  if (item.mine && !item.date) {
+    // Earlier versions didn't record when the local sketch was submitted.
+    const signed = [item.name, item.place].filter(Boolean).join(" · ")
     get("origin").textContent = item.name ? signed : "drawn by you!" + (signed && " · " + signed)
-    get("stamp").textContent = mineLabel(item)
-  } else if (item.visitor) {
-    get("byline").textContent = signed
-    get("origin").textContent = "visitor drawing, " + dayFormat.format(new Date(item.date)).toLowerCase()
+  } else if (item.visitor || item.mine) {
+    setVisitorCredit(get("origin"), item)
   } else {
-    const country = item.country ? regions.of(item.country)+", " : ""
-    get("origin").textContent = (country + dateFormat.format(new Date(item.date))).toLowerCase()
+    get("origin").textContent = originalCredit(item)
   }
-  replay()
+  // Keep the finished sketch on screen after submit. Tapping it still replays it.
+  if (item === confirmation) paint(face, item.strokes)
+  else replay()
 }
 
 function stopFast() {
@@ -280,19 +313,37 @@ function updateLiveState(now) {
 
 // A navigation cancels a pending draw request. Automatic clock ticks don't.
 let navigation = 0
-function visit(minute) {
+function visit(minute, picked) {
   navigation++
   stopFast()
   selected = dayMinute(minute)
   updateLiveState(localMinute())
-  render()
+  render(picked)
 }
 
 function randomDrawing() {
-  const minutes = []
-  for (let minute = 0; minute < 720; minute++) if (hasDrawing(minute) && minute !== cycle(selected)) minutes.push(minute)
-  const minute = minutes[Math.floor(Math.random() * minutes.length)]
-  visit(selected - cycle(selected) + minute)
+  // Pick from public clock entries directly. A pending sketch on this device
+  // can otherwise take precedence over the published drawing at the same time.
+  const choices = []
+  for (const hour of Object.values(approved)) {
+    for (const [minute, items] of Object.entries(hour)) {
+      if (Number(minute) !== cycle(selected) && items.length) choices.push([Number(minute), items])
+    }
+  }
+  if (!choices.length) return false
+  const [minute, items] = choices[Math.floor(Math.random() * choices.length)]
+  const item = items[Math.floor(Math.random() * items.length)]
+  visit(selected - cycle(selected) + minute, item)
+  return true
+}
+
+function showRandomArrival() {
+  if (!randomDrawing()) return false
+  if (!drawing) {
+    arrival = selected
+    showArrival()
+  }
+  return true
 }
 
 const hasDrawing = minute => !!(collection[cycle(minute)] || approved[Math.floor(cycle(minute)/60)]?.[cycle(minute)]?.length)
@@ -309,13 +360,14 @@ function startFast(direction = 1) {
   advance()
 }
 
-function beginDrawing(minute = selected) {
+function beginDrawing(minute = selected, draft = sketchAside(minute)) {
   navigation++
   stopFast()
   priorLive = live
   live = false
   drawing = true
   savedMinute = minute
+  history.replaceState({draftMinute: minute}, "")
   cancelAnimationFrame(frame)
   wake()
   clock.classList.add("drawing")
@@ -329,19 +381,16 @@ function beginDrawing(minute = selected) {
   get("stage").setAttribute("aria-label", "Drawing a clock")
   setGuide(0)
   clock.classList.remove("signing"); if (clock.classList.contains("typing")) settleCard()
-  // Whoever drew here last is probably drawing again.
-  try {
-    const last = JSON.parse(localStorage.getItem("everyone:signature")) || {}
-    get("byName").value = last.name || ""
-  } catch { /* fine without storage */ }
+  let last
+  try { last = JSON.parse(localStorage.getItem("everyone:signature")) } catch { /* fine without storage */ }
+  get("byName").value = draft?.name ?? last?.name ?? ""
   pad.begin()
-  const aside = sketchAside()
-  if (aside && cycle(aside.minute) === cycle(minute)) {
+  if (draft) {
     // From here on it is the sketch in progress again.
-    try { sessionStorage.removeItem(asideKey) } catch { /* fine without storage */ }
-    pad.restore(aside.strokes)
+    setAside(minute, [])
+    pad.restore(draft.strokes)
   }
-  get("target").focus({preventScroll:true})
+  if (!clock.classList.contains("starting")) get("target").focus({preventScroll:true})
 }
 
 function closeDrawing(saved) {
@@ -351,6 +400,11 @@ function closeDrawing(saved) {
   clock.classList.remove("drawing")
   get("cancel").hidden=true
   get("tools").hidden=true
+  if (saved) {
+    // The confirmation belongs to this submission, even after "draw another".
+    linkedDrawing = null
+    history.replaceState(null, "", "?at=" + time(savedMinute) + period(savedMinute))
+  } else history.replaceState(null, "")
   visit(saved ? savedMinute : priorLive ? localMinute() : selected)
 }
 
@@ -426,14 +480,16 @@ card.onsubmit=event=>{
   const minute=cycle(savedMinute)
   const by={name:get("byName").value.trim().slice(0,24)}
   try { localStorage.setItem("everyone:signature",JSON.stringify(by)) } catch { /* fine without storage */ }
-  const item={mine:true,strokes:pad.finish(),status:sending,id:newId(),...by}
+  const item={mine:true,strokes:pad.finish(),status:sending,id:newId(),date:new Date().toISOString(),...by}
+  confirmation = item
+  pendingReviews.delete(minute)
   collection[minute]=item
-  const persisted=keep(minute,item)
+  keep(minute,item)
   closeDrawing(true)
-  if (!persisted) get("origin").textContent="Storage full or unavailable. Saved for this visit only."
   send(minute,item)
 }
 const sending="sending…", unsent="couldn’t send. saved in this browser only"
+const retryInTab = "couldn’t send. keep this page open to retry"
 // crypto.randomUUID is missing on older phones and on plain http pages.
 const newId=()=>crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,"0")).join("")
 const inFlight=new WeakSet()
@@ -447,8 +503,13 @@ function send(minute,item) {
     ()=>{ item.status=unsent },
   ).finally(()=>{
     inFlight.delete(item)
-    keep(minute,item)
-    if (collection[cycle(selected)]===item && !drawing) get("stamp").textContent=mineLabel(item)
+    if (collection[minute] !== item) return
+    if (item.status === "pending review") pendingReviews.set(minute, JSON.stringify(item.strokes))
+    if (!keep(minute,item) && item.status === unsent) item.status = retryInTab
+    if (shownItem === item && !drawing) {
+      get("stamp").textContent = mineLabel(item)
+      showSubmissionLinks(item)
+    }
   })
 }
 // A drawing that never reached the queue (no signal, or the tab closed mid-send) is still
@@ -460,14 +521,35 @@ async function resend() {
   try {
     for (let minute=0;minute<720;minute++) {
       const item=collection[minute]
-      if (!item?.mine || inFlight.has(item) || (item.status!==sending && item.status!==unsent)) continue
+      if (!item?.mine || inFlight.has(item) || ![sending, unsent, retryInTab].includes(item.status)) continue
       if (!item.id) { item.id=newId(); keep(minute,item) }
       await send(minute,item)
     }
   } finally { resending=false }
 }
-window.addEventListener("online",resend)
-get("cancel").onclick=()=>{setAside(savedMinute, pad.finish()); closeDrawing(false)}
+window.addEventListener("online", () => {
+  resend()
+  if (pendingReviews.size) loadApproved(true).catch(() => {})
+})
+get("cancel").onclick=()=>{
+  const original = linkedMinute()
+  const fromGrid = new URLSearchParams(location.search).get("from") === "missing" &&
+    original !== null && cycle(original) === cycle(savedMinute)
+  const grid = new URL("./gallery.html?view=missing&hour=" + Math.floor(cycle(savedMinute) / 60), location.href)
+  // Return to the actual grid entry, including its filter and scroll position.
+  // Direct links opened in a fresh tab still need the explicit destination.
+  if (fromGrid && document.referrer === grid.href && history.length > 1) {
+    history.back()
+    return
+  }
+  setAside(savedMinute, pad.finish(), get("byName").value)
+  if (fromGrid) {
+    forgetSketch()
+    location.replace(grid)
+  } else {
+    closeDrawing(false)
+  }
+}
 get("undo").onclick=pad.undo
 get("clear").onclick=pad.clear
 get("draw").onclick=get("redraw").onclick=()=>beginDrawing()
@@ -514,7 +596,7 @@ function randomMissingMinute() {
   return choices.find(choice => pick < choice.limit)?.minute
 }
 
-// The welcome card offers the real minute first, then the minute it named.
+// Honor the minute named on the welcome button, even across a minute change.
 // Recheck the chosen hour before offering a gap. A visitor may have filled it.
 async function pickGap(button) {
   if (!collection || drawing || button.disabled) return
@@ -525,7 +607,7 @@ async function pickGap(button) {
   const named = button.id === "introDraw" ? introMissing : null
   // The other draw buttons go back to a sketch that was set aside, if its minute is still free.
   const aside = sketchAside()
-  const wanted = button.id === "introDraw" ? [localMinute(), named].filter(minute => minute !== null).map(cycle)
+  const wanted = button.id === "introDraw" ? [named, localMinute()].filter(minute => minute !== null).map(cycle)
     : aside ? [cycle(aside.minute)] : []
   try {
     while (true) {
@@ -560,6 +642,7 @@ get("about").onclick = () => {
   if (fast) stopFast()
   for (const example of examples) example.disabled = drawing || !collection
   info.showModal()
+  if (originalMinutes) refreshProgress().catch(() => {})
   wake()
 }
 for (const example of info.querySelectorAll("[data-minute]")) {
@@ -571,122 +654,13 @@ for (const example of info.querySelectorAll("[data-minute]")) {
     target.focus({preventScroll:true})
   }
 }
-// Hover popups in about. "Some sketches were rather... interesting" peeks at a drawing the game
-// couldn't recognize, one per word; 3:00 shows a grid of the many ways people drew it.
-// A time nobody drew well shows the closest attempts.
-const peek = get("peek")
-const peekFaces = peek.querySelector(".faces")
-const peekWords = info.querySelectorAll(".oddword")
-const loadJSON = path => fetch(path).then(r => r.json())
-let oddities, threes, misses
-let peekFrame
-let peekWord
-// The popup lives inside the about box: it stays clear of the box's edges and scrolls
-// along with the text, above its word when there is room and below it otherwise.
-function placePeek(word) {
-  const box = info.getBoundingClientRect(), at = word.getBoundingClientRect(), edge = 14
-  const x = at.left + at.width/2 - peek.offsetWidth/2 - box.left - info.clientLeft
-  const y = at.top - box.top - info.clientTop
-  const above = y - peek.offsetHeight - 10
-  peek.style.left = Math.min(Math.max(edge, x), info.clientWidth - peek.offsetWidth - edge) + "px"
-  peek.style.top = info.scrollTop + (above >= edge ? above : y + at.height + 10) + "px"
-}
-async function showPeek(word) {
-  let items, caption
-  if (word.hasAttribute("data-threes")) {
-    threes ??= loadJSON("./threes.json")
-    items = await threes
-    caption = "a sampling"
-  } else if (word.dataset.miss) {
-    // Times nobody drew well show the four closest attempts instead.
-    misses ??= loadJSON("./misses.json")
-    items = (await misses)[word.dataset.miss]
-    if (!items) return
-    caption = `some ${word.textContent.trim()}s`
-  } else {
-    oddities ??= loadJSON("./odd.json")
-    const item = (await oddities)[word.dataset.odd]
-    if (!item) return
-    items = [item]
-    const country = item.country ? regions.of(item.country)+", " : ""
-    caption = (country + dateFormat.format(new Date(item.date))).toLowerCase()
-  }
-  for (const other of peekWords) other.setAttribute("aria-expanded", other === word)
-  peekWord = word
-  const columns = items.length > 1 ? 4 : 1
-  peek.classList.toggle("many", items.length > 1)
-  peek.style.setProperty("--columns", columns)
-  peekFaces.replaceChildren(...items.map(() => {
-    const canvas = document.createElement("canvas")
-    canvas.width = canvas.height = items.length > 1 ? 160 : 320
-    return canvas
-  }))
-  peek.querySelector(".where").textContent = caption
-  peek.hidden = false
-  placePeek(word)
-  cancelAnimationFrame(peekFrame)
-  const canvases = [...peekFaces.children]
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    items.forEach((item, i) => paint(canvases[i], item.strokes))
-    return
-  }
-  const lasts = items.map(item => item.strokes.at(-1)[2].at(-1))
-  const durations = lasts.map(last => Math.min(2200, Math.max(700, last*.5)))
-  const start = performance.now()
-  const step = now => {
-    const elapsed = Math.max(now - start, 0)
-    items.forEach((item, i) => {
-      paint(canvases[i], item.strokes, elapsed >= durations[i] ? Infinity : lasts[i]*elapsed/durations[i], items.length > 1 ? .03 : undefined)
-    })
-    if (durations.some(d => elapsed < d)) peekFrame = requestAnimationFrame(step)
-  }
-  peekFrame = requestAnimationFrame(step)
-}
-function hidePeek() {
-  cancelAnimationFrame(peekFrame)
-  peek.hidden = true
-  peekWord = null
-  for (const word of peekWords) word.setAttribute("aria-expanded", false)
-}
-// A finger has no hover: tapping a word opens its popup. It closes on a tap on that word,
-// on another word, or anywhere else, and it stays (moving with the text) while you scroll.
-let byTouch = false
-info.addEventListener("pointerdown", e => { byTouch = e.pointerType !== "mouse" }, true)
-// A tap away from the words puts an open popup away; otherwise a tap outside the box closes it.
-info.addEventListener("click", e => {
-  if (peekWord && !e.target.closest?.(".oddword")) { hidePeek(); return }
-  if (e.target !== info) return
-  const box = info.getBoundingClientRect()
-  if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) info.close()
-})
-for (const word of peekWords) {
-  word.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") showPeek(word) })
-  word.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") hidePeek() })
-  word.addEventListener("click", e => {
-    e.preventDefault()
-    if (peekWord === word && byTouch) hidePeek()
-    else showPeek(word)
-  })
-  word.addEventListener("keyup", e => { if (e.key === "Tab") showPeek(word) })
-  word.addEventListener("blur", hidePeek)
-}
-info.addEventListener("scroll", () => { if (!byTouch) hidePeek() })
-
 // The about panel lives at #about, so reloading (or sharing the link) keeps it open.
 info.onclose = () => {
-  hidePeek()
-  if (location.hash === "#about") history.replaceState(null, "", location.pathname + location.search)
+  if (location.hash === "#about") history.replaceState(history.state, "", location.pathname + location.search)
   wake()
 }
 info.addEventListener("toggle", () => {
-  if (info.open && location.hash !== "#about") history.replaceState(null, "", "#about")
-})
-if (location.hash === "#about") get("about").click()
-info.addEventListener("click",event => {
-  if (event.target !== info) return
-  const rect = info.getBoundingClientRect()
-  if (event.clientX < rect.left || event.clientX > rect.right ||
-      event.clientY < rect.top || event.clientY > rect.bottom) info.close()
+  if (info.open && location.hash !== "#about") history.replaceState(history.state, "", "#about")
 })
 
 for (const event of ["pointermove","pointerdown","focusin"]) {
@@ -700,7 +674,7 @@ window.addEventListener("keydown",event => {
     pad.undo()
     return
   }
-  if (intro.open || info.open || !collection || event.ctrlKey || event.altKey || event.metaKey) return
+  if (clock.classList.contains("starting") || intro.open || info.open || !collection || event.ctrlKey || event.altKey || event.metaKey) return
   if (drawing) {
     if (event.key==="Escape") get("cancel").click()
     return
@@ -762,15 +736,19 @@ setInterval(tick,500)
 // Remember the introduction after dismissal. Direct links and restored sketches
 // go straight to their destination and leave the intro for a regular visit.
 const introKey = "everyone:introSeen"
-// When nobody drew the real minute, the card says so and offers that minute. The card is
-// written once as it opens and doesn't change while someone is reading it.
+// Offer the real minute when it's free. Keep the copy steady while someone is reading it.
 let introMissing = null
 function writeIntro() {
+  if (minutesRemaining === 0) {
+    get("introDraw").hidden = true
+    return
+  }
   const now = localMinute()
-  if (hasDrawing(now)) return
+  if (hasDrawing(now) || visitorCount[cycle(now)]) return
   introMissing = now
-  get("introEnd").textContent = " (which is why the clock's wrong right now)"
-  get("introInvite").textContent = `so, i'd love to commission you to draw our missing ${label(now)}. your sketch could end up telling the time here twice a day :)`
+  get("introCommission").hidden = true
+  get("introPick").hidden = false
+  get("introTime").textContent = label(now).replace(" ", "\u00a0")
   get("introDraw").textContent = "draw it!"
 }
 function showIntro() {
@@ -781,11 +759,16 @@ function showIntro() {
   intro.showModal()
   wake()
 }
-intro.onclose = () => {
+function rememberIntro() {
   try { localStorage.setItem(introKey, "1") } catch { /* private browsing */ }
+}
+intro.onclose = () => {
+  rememberIntro()
   wake()
 }
 get("introClose").onclick = get("introView").onclick = () => intro.close()
+// Leaving through a link can unload the page before the dialog's close event fires.
+for (const link of intro.querySelectorAll("a")) link.onclick = () => { rememberIntro(); intro.close() }
 intro.addEventListener("click", event => {
   if (event.target !== intro) return
   const box = intro.getBoundingClientRect()
@@ -798,16 +781,44 @@ function openDrawLink() {
   history.replaceState(null, "", location.pathname + location.search)
   if (info.open) info.close()
   if (intro.open) intro.close()
-  if (!drawing) get("drawRandom").click()
+  if (drawing) return
+  const at = linkedMinute()
+  if (at === null) return pickGap(get("drawRandom"))
+  else if (!hasDrawing(at) && !visitorCount[cycle(at)]) beginDrawing(at)
 }
 window.addEventListener("hashchange",openDrawLink)
 
-// Find which minutes have approved visitor drawings, then fetch just those hours.
-async function loadApproved() {
-  const index = visitorCount = await approvedIndex()
-  const hours = new Set(Object.keys(index).filter(minute => index[minute] > 0).map(minute => Math.floor(minute/60)))
-  await Promise.all([...hours].map(hour => loadHour(hour)))
+// Count distinct minutes added beyond the original set. Neither extra drawings
+// at an existing time nor a browser's pending sketches fill a new gap.
+async function refreshProgress() {
+  const index = await approvedIndex()
+  const added = Object.keys(index).filter(m => index[m] > 0 && !originalMinutes.has(m)).length
+  const remaining = 720 - originalMinutes.size - added
+  minutesRemaining = remaining
+  showProgress(added, remaining)
+  get("introProgress").textContent = added ? `, but since then, you guys have filled in ${added}\u00a0more!` : "."
+  get("introMissing").textContent = remaining === 1 ? "1 minute" : `${remaining} minutes`
+  get("introInvitation").hidden = !remaining
+  get("introComplete").hidden = !!remaining
+  get("introDraw").hidden = !remaining
+  return index
 }
+
+// Find which minutes have approved visitor drawings, then fetch just those hours.
+async function loadApproved(refresh = false) {
+  const index = visitorCount = await refreshProgress()
+  const hours = new Set(Object.keys(index).filter(minute => index[minute] > 0).map(minute => Math.floor(minute/60)))
+  const reads = [...hours].map(hour => loadHour(hour, refresh))
+  if (pendingReviews.size) {
+    const submittedHours = new Set([...pendingReviews.keys()].map(minute => Math.floor(minute / 60)))
+    reads.push(galleryDrawings({galleryOnlyHours:[...submittedHours]}).then(({extras}) => settlePending(extras, true)))
+  }
+  await Promise.allSettled(reads)
+}
+// Mobile browsers may restore the entire old clock when returning from the gallery.
+window.addEventListener("pageshow", event => {
+  if (event.persisted && pendingReviews.size) loadApproved(true).catch(() => {})
+})
 
 // The minute named in a ?at=4:35 link (am or pm may follow), or null. Without am or pm it
 // lands in whichever half of the day it is now.
@@ -826,50 +837,103 @@ async function load() {
   const response=await fetch("./minutes.json")
   if (!response.ok) throw new Error("Sketch collection unavailable")
   collection=await response.json()
+  originalMinutes = new Set(Object.keys(collection))
   for(let minute=0;minute<720;minute++) {
     try {
       if(collection[minute]) continue
       const item=JSON.parse(localStorage.getItem(storageKey(minute)))
-      if(item?.mine && item.strokes?.length) collection[minute]=item
+      if (item?.mine && item.strokes?.length) {
+        collection[minute] = item
+        if (mineLabel(item) === "pending review") pendingReviews.set(minute, JSON.stringify(item.strokes))
+      }
     } catch { /* The archive works even with browser storage disabled. */ }
   }
   // Approved visitor drawings count from the start, for the opening pick, "random", and
   // fast-forward. Don't hold the page up for them for long.
-  await Promise.race([loadApproved().catch(() => {}), new Promise(done => setTimeout(done, 1500))])
+  const loadingApproved = loadApproved().catch(() => {})
+  await Promise.race([loadingApproved, new Promise(done => setTimeout(done, 1500))])
   // A link such as ?at=4:35 opens straight on that minute. Otherwise open on the real time
   // when someone drew it, or on a random drawing rather than an empty minute, and stay
   // there until the visitor moves.
   const now = localMinute()
-  const at = linkedMinute()
+  let at = linkedMinute()
   if (at !== null) {
     await loadHour(Math.floor(cycle(at) / 60)).catch(() => {})
+    const id = new URLSearchParams(location.search).get("drawing")
+    if (id && /^[a-z0-9]+-[a-z0-9]+$/.test(id)) {
+      const find = minute => approved[Math.floor(minute/60)]?.[minute]?.find(item => drawingId(item) === id)
+      let minute = cycle(at)
+      let item = find(minute)
+      // The drawing may have moved since the link was shared.
+      if (!item) {
+        await loadingApproved
+        for (const key of Object.keys(visitorCount)) {
+          item = find(Number(key))
+          if (item) { minute = Number(key); break }
+        }
+      }
+      if (!item && !drawing) {
+        // A failed hour request isn't evidence that this drawing was removed.
+        // Try the gallery's batch read before switching away from the clock.
+        const {hours} = await galleryDrawings()
+        for (const [key, choices] of Object.entries(hours)) {
+          item = choices.find(entry => drawingId(entry) === id)
+          if (item) { minute = Number(key); break }
+        }
+        if (!item) return location.replace("./gallery.html#" + id)
+      }
+      if (item) {
+        linkedDrawing = {minute, item}
+        at = at - cycle(at) + minute
+      }
+    }
     visit(at)
   } else if (hasDrawing(now)) visit(now)
-  else {
-    randomDrawing()
-    if (!drawing) { arrival = selected; showArrival() }
+  else if (!showRandomArrival()) {
+    // On a slow connection keep the real minute drawable until visitors load.
+    visit(now)
+    const start = navigation
+    loadingApproved.then(() => {
+      if (navigation === start && !drawing && !hasDrawing(localMinute())) showRandomArrival()
+    })
   }
   get("drawRandom").disabled = false
   for (const example of examples) example.disabled = false
   resend()
+  if (location.hash === "#about") get("about").click()
   // A sketch resumed after a reload is already on screen; leaving it goes back to
   // whatever the clock would have opened on.
   if (drawing) { priorLive = live; return }
-  if (location.hash === "#draw") openDrawLink()
+  if (location.hash === "#draw") await openDrawLink()
   else if (!info.open && at === null) showIntro()
 }
-// Back to a sketch that was in progress before a reload, straight away, without waiting
-// for the drawings to load or showing the clock first.
+// Session storage follows the tab, while history state belongs to one page.
+// A fresh shared link must open its drawing even when the tab has a draft.
 try {
   const kept = JSON.parse(sessionStorage.getItem(sketchKey))
-  if (Number.isInteger(kept?.minute)) {
-    get("loading").hidden = true
-    beginDrawing(kept.minute)
-    pad.restore(kept.strokes)
+  const draftMinute = history.state?.draftMinute
+  const active = Number.isInteger(kept?.minute) && Array.isArray(kept.strokes)
+  const legacyReload = draftMinute == null && linkedMinute() === null &&
+    performance.getEntriesByType("navigation")[0]?.type === "reload"
+  if (active && (draftMinute === kept.minute || legacyReload)) {
+    beginDrawing(kept.minute, kept)
+  } else {
+    if (active) {
+      setAside(kept.minute, kept.strokes, kept.name)
+      forgetSketch()
+    }
+    if (Number.isInteger(draftMinute) && sketchAside(draftMinute)) beginDrawing(draftMinute)
   }
 } catch { /* fine without storage */ }
-document.documentElement.classList.remove("resuming")
-load().catch(()=>{
-  get("loading").textContent="The sketches couldn’t load. Reload to try again."
+function finishStartup() {
+  get("loading").hidden = true
+  clock.classList.remove("starting")
+  if (drawing && !info.open) get("target").focus({preventScroll:true})
+}
+
+load().then(finishStartup, () => {
+  get("loading").textContent = "The sketches couldn’t load. Reload to try again."
+  get("loading").hidden = false
+  clock.classList.remove("starting")
 })
 

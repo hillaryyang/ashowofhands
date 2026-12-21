@@ -1,183 +1,123 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8">
-<title>review · doodle clock</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-  @font-face { font-family: "Courier Prime"; src: url("/courier.ttf"); }
-  body { margin: 0; padding: 28px clamp(16px, 4vw, 48px) 60px; font: 15px/1.45 "Courier Prime", monospace; color: #151515; background: white; }
-  h1 { font-size: 20px; font-weight: normal; margin: 0; }
-  nav { display: flex; gap: 18px; margin: 10px 0 24px; }
-  nav button, .card button { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: .22em; color: inherit; }
-  nav button[aria-pressed="true"] { text-decoration-thickness: 2px; }
-  #status { color: #6a6a6a; min-height: 1.45em; }
-  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 22px; margin-top: 14px; }
-  .card { border: 1.5px solid #151515; box-shadow: 4px 4px 0 #151515; padding: 12px; }
-  .card canvas { display: block; width: 100%; aspect-ratio: 1; cursor: pointer; }
-  .card .time { font-size: 22px; letter-spacing: -.05em; margin-top: 6px; }
-  .card .meta { color: #6a6a6a; font-size: 13px; }
-  .card .verdict { font-size: 14px; margin-top: 4px; }
-  .card .verdict.good { color: #1d6b2f; }
-  .card .verdict.swapped { color: #8a6100; }
-  .card .verdict.off { color: #a2261d; }
-  .card .verdict.unread { color: #6a6a6a; }
-  .card .detail { color: #6a6a6a; font-size: 12px; min-height: 1.45em; }
-  .card input { display: block; width: 100%; margin-top: 6px; padding: 3px 0; border: 0; border-bottom: 1px solid #c4c4c4; font: inherit; font-size: 14px; outline: none; }
-  .card input:focus { border-bottom-color: #151515; }
-  .card .actions { display: flex; justify-content: space-between; margin-top: 10px; }
-  .card .approve { color: #1d6b2f; }
-  .card .reject { color: #a2261d; }
-  .card a { color: inherit; text-underline-offset: .22em; }
-  .card.done { opacity: .35; pointer-events: none; }
-</style>
-<h1>doodle clock · review</h1>
-<nav>
-  <button id="show-pending" aria-pressed="true">to check</button>
-  <button id="show-rest" aria-pressed="false">the rest</button>
-  <button id="show-published" aria-pressed="false">published</button>
-  <button id="show-rejected" aria-pressed="false">archive</button>
-</nav>
-<div id="status">loading…</div>
-<div id="grid"></div>
-<script type="module">
-import {paint} from "/ink.js"
-import {readHands, readLoosely} from "/hands.js"
-const grid = document.getElementById("grid")
-const status = document.getElementById("status")
-const label = m => (Math.floor(m / 60) || 12) + ":" + String(m % 60).padStart(2, "0")
-const when = iso => iso ? new Date(iso).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : ""
-let view = "pending"
-let loadNumber = 0
-
-// "to check" holds the drawings the checker reads as the right time. "the rest" holds
-// the ones it reads as wrong or can't read. Both are still waiting for a decision.
-let hidden = 0
-function showCount() {
-  const count = grid.childElementCount
-  const more = hidden ? ` · ${hidden} more in “${view === "pending" ? "the rest" : "to check"}”` : ""
-  if (view === "pending") status.textContent = (count ? `${count} to check` : "nothing to check :)") + more
-  else if (view === "rest") status.textContent = (count ? `${count} the checker isn’t sure about` : "nothing here") + more
-  else if (view === "rejected") status.textContent = count ? `${count} rejected, kept here` : "nothing rejected"
-  else status.textContent = count ? `${count} published` : "nothing published yet"
-}
-
-// A first guess: how far each hand is from the minute asked for. The site's own checker
-// goes first. It is strict, so a forgiving read that ignores numbers, arrowheads and
-// off-center hands gets a second go. A hint only.
-function verdict(item) {
-  let strict, loose
-  try { strict = readHands(item.strokes, item.minute); loose = readLoosely(item.strokes, item.minute) }
-  catch { return ["unread", "couldn't check this one", ""] }
-  const describe = r => {
-    const minutes = Math.round(r.minuteOff / 6)
-    // The hour hand moves 30° an hour, so say how far off it is in plain words.
-    const hour = r.hourOff < 10 ? "fine" : r.hourOff <= 25 ? "a bit off" : "on the wrong number"
-    return [minutes, `minute hand ${minutes ? minutes + " min off" : "spot on"} · hour hand ${hour}`]
-  }
-  if (strict.matches) {
-    const [minutes, detail] = describe(strict)
-    return ["good", minutes ? `looks right · ${minutes} min off` : "looks right", detail]
-  }
-  if (loose.matches) {
-    const [minutes, detail] = describe(loose)
-    return ["good", minutes ? `probably right · ${minutes} min off` : "probably right", detail]
-  }
-  if (strict.swapped) return ["swapped", "hands swapped (the long one is the hour)", describe(strict)[1]]
-  if (!strict.unread) return ["off", `off · reads ${label(strict.minute)}`, describe(strict)[1]]
-  if (!loose.unread) return ["off", "off", describe(loose)[1]]
-  if (loose.unread === "face") return ["unread", "no circle found", ""]
-  return ["unread", "can't read the hands", ""]
-}
-
-function replay(canvas, strokes) {
-  const last = strokes.at(-1)?.[2]?.at(-1) || 1
-  const duration = Math.min(2200, Math.max(600, last * .5))
-  const start = performance.now()
-  const step = now => {
-    const t = now - start
-    paint(canvas, strokes, t >= duration ? Infinity : last * t / duration)
-    if (t < duration) requestAnimationFrame(step)
-  }
-  requestAnimationFrame(step)
-}
-
-async function post(path, body) {
-  const r = await fetch(path, {method: "POST", body: JSON.stringify(body)})
-  if (!r.ok) throw new Error((await r.json()).error)
-}
-
-async function load() {
-  const request = ++loadNumber
-  status.textContent = "loading…"
-  grid.replaceChildren()
-  const waiting = view === "pending" || view === "rest"
-  const r = await fetch(waiting ? "/api/pending" : "/api/" + view)
-  const all = await r.json()
-  if (request !== loadNumber) return
-  if (!r.ok) { status.textContent = all.error; return }
-  const items = waiting ? all.filter(item => (verdict(item)[0] === "good") === (view === "pending")) : all
-  // Newest first, except published, which stays in clock order.
-  const newest = item => item.rejectedAt || item.createdAt || ""
-  if (view !== "published") items.sort((a, b) => newest(b).localeCompare(newest(a)))
-  hidden = waiting ? all.length - items.length : 0
-  for (const item of items) {
-    const card = document.createElement("div")
-    card.className = "card"
-    const canvas = document.createElement("canvas")
-    canvas.width = canvas.height = 440
-    canvas.title = "replay"
-    canvas.onclick = () => replay(canvas, item.strokes)
-    const [kind, word, detail] = verdict(item)
-    card.innerHTML = `<div class="time">${label(item.minute)}</div><div class="verdict ${kind}">${word}</div><div class="detail">${detail}</div><div class="meta">${when(item.createdAt || item.at)}${item.rejectedAt ? " · rejected " + when(item.rejectedAt) : ""}</div><div class="actions"></div>`
-    card.prepend(canvas)
-    // The name as the visitor typed it. Edit or clear it here before approving.
-    const nameField = document.createElement("input")
-    nameField.value = item.name || ""
-    nameField.placeholder = waiting ? "no name" : ""
-    nameField.readOnly = !waiting
-    if (waiting || item.name) card.querySelector(".actions").before(nameField)
-    const actions = card.querySelector(".actions")
-    const act = (text, cls, path, body) => {
-      const b = document.createElement("button")
-      b.textContent = text; b.className = cls
-      b.onclick = async () => {
-        if (card.classList.contains("done")) return
-        card.classList.add("done")
-        try {
-          await post(path, typeof body === "function" ? body() : body)
-          if (request !== loadNumber) return load()
-          card.remove()
-          showCount()
-        } catch (e) {
-          card.classList.remove("done")
-          status.textContent = e.message
-        }
-      }
-      actions.append(b)
-    }
-    if (view === "rejected") {
-      act("put back", "approve", "/api/restore", {id: item.id})
-    } else if (waiting) {
-      act("approve", "approve", "/api/approve", () => ({id: item.id, name: nameField.value, place: ""}))
-      act("reject", "reject", "/api/reject", {id: item.id})
-    } else {
-      const link = document.createElement("a")
-      link.href = "https://hillaryyang.github.io/ashowofhands/?at=" + label(item.minute)
-      link.target = "_blank"
-      link.textContent = "see on the clock"
-      actions.append(link)
-      act("remove from site", "reject", "/api/unpublish", {minute: item.minute, index: item.index, at: item.at})
-    }
-    grid.append(card)
-    replay(canvas, item.strokes)
-  }
-  showCount()
-}
-for (const [id, name] of [["show-pending", "pending"], ["show-rest", "rest"], ["show-published", "published"], ["show-rejected", "rejected"]]) {
-  document.getElementById(id).onclick = () => {
-    view = name
-    for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-pressed", b.id === id)
-    load()
-  }
-}
-load()
-</script>
+<title>review · a show of hands</title>
+<link rel="stylesheet" href="focus.css">
+<body class="app">
+  <header class="row apart top">
+    <h1 class="row brand"><img src="../favicon.svg" alt=""><span>a show of hands <span class="muted aux">/ review</span></span></h1>
+    <div class="row small"><div class="meter"><div id="bar"></div></div><span id="coverage"></span></div>
+  </header>
+  <div class="row apart title">
+    <div class="row" aria-live="polite">
+      <button class="newcount" id="new" title="Show new drawings from both waiting tabs">… new</button>
+      <span class="muted">/</span><span id="waiting">loading...</span>
+    </div>
+    <label class="row search">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>
+      <input type="search" id="search" aria-label="Search this view by time or name" placeholder="time or name" autocomplete="off">
+      <kbd>/</kbd>
+    </label>
+  </div>
+  <nav class="row nav" aria-label="Review queues">
+    <button class="tab sel" data-view="check">to check</button>
+    <button class="tab" data-view="rest">the rest</button>
+    <button class="tab" data-view="published">published</button>
+    <button class="tab" data-view="archive">archive</button>
+    <button class="tab" data-view="favorites">favorites</button>
+  </nav>
+  <div class="row toolbar small">
+    <label class="row filter"><input type="checkbox" id="fresh">new only</label>
+    <label class="row filter"><input type="checkbox" id="gaps">missing minutes</label>
+    <label class="row filter"><input type="checkbox" id="others">reads another time</label>
+    <select id="sort" aria-label="Sort drawings">
+      <option value="newest">newest first</option>
+      <option value="oldest">oldest first</option>
+      <option value="clock">clock order</option>
+    </select>
+  </div>
+  <p id="notice" role="alert" hidden></p>
+  <main class="work" id="work" hidden>
+    <div class="queue" id="queue" aria-label="Drawings"></div>
+    <section class="focus" aria-label="Selected drawing">
+      <div class="row apart">
+        <div class="row timegroup">
+          <span class="bigtime" id="time"></span>
+          <button id="favorite" aria-label="Favorite drawing" aria-pressed="false" aria-keyshortcuts="F">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2 15 8.5 22 9.5 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 2 9.5 9 8.5Z"/>
+            </svg>
+          </button>
+          <span class="small muted" id="gap"></span>
+        </div>
+        <div class="row small handsrow">
+          <button class="link blue" id="blue" aria-pressed="true" aria-controls="askedHands" aria-keyshortcuts="B" title="Blue hands: the time asked for (B)">hide blue <kbd>B</kbd></button>
+          <span class="muted">·</span>
+          <button class="link good" id="green" aria-pressed="true" aria-controls="otherHands" aria-keyshortcuts="G" title="Green hands: the other time (G)">hide green <kbd>G</kbd></button>
+        </div>
+        <div class="row small">
+          <span id="position"></span>
+          <button class="navbtn" id="prev" aria-label="Previous drawing">←</button>
+          <button class="navbtn" id="next" aria-label="Next drawing">→</button>
+        </div>
+      </div>
+      <div class="stage">
+        <span class="corner"></span><span class="corner"></span><span class="corner"></span><span class="corner"></span>
+        <button class="sketch" id="drawing" aria-label="Replay drawing">
+          <canvas id="clock" width="850" height="850"></canvas>
+          <svg id="guide" viewBox="0 0 500 500" aria-hidden="true" hidden>
+            <g id="dial">
+              <circle r="200" fill="none" stroke="#aaa" stroke-width="1.5"/>
+              <g id="numbers"></g>
+              <g id="askedHands" stroke="#2054de" stroke-linecap="round" opacity=".72">
+                <line id="hourHand" y2="-110" stroke-width="11"/>
+                <line id="minuteHand" y2="-182" stroke-width="6"/>
+                <circle r="8" fill="#2054de"/>
+              </g>
+              <g id="otherHands" stroke="#176442" stroke-linecap="round" opacity=".72" hidden>
+                <line id="otherHour" y2="-110" stroke-width="11"/>
+                <line id="otherMinute" y2="-182" stroke-width="6"/>
+                <circle r="8" fill="#176442"/>
+              </g>
+            </g>
+          </svg>
+        </button>
+        <span id="invalid" class="muted" hidden>unable to display this drawing</span>
+      </div>
+      <div class="row info small" id="info">
+        <label for="name" class="muted" id="by">by</label>
+        <input class="edit" id="name" placeholder="no name" maxlength="24" autocomplete="off" aria-label="Edit name" title="Click to edit · Enter to save · Escape to cancel">
+        <button class="link blue" id="saveName" hidden>save name</button><span class="sep">·</span>
+        <button id="verdict" aria-controls="detail"></button>
+        <span class="sep">·</span><button class="link" id="replay">replay</button>
+        <span class="sep">·</span><button class="link" id="overlay" aria-pressed="true" aria-controls="guide" aria-keyshortcuts="H" title="Show the correct time (H)">hide overlay <kbd>H</kbd></button>
+      </div>
+      <p class="small muted" id="detail" hidden></p>
+      <p class="small good" id="otherNote" hidden></p>
+      <div class="row decisions" id="actions">
+        <button class="link blue" id="openSource" hidden></button>
+        <button class="action approve" id="approve">approve <kbd>A</kbd></button>
+        <button class="action blue" id="gallery" title="Show publicly in the gallery without putting it on the clock">gallery only</button>
+        <button class="action bad" id="remove-gallery">remove from gallery</button>
+        <button class="action bad" id="reject">reject <kbd>R</kbd></button>
+        <span class="row astime" id="asTime">
+          <input class="edit" id="as" placeholder="h:mm" maxlength="5" inputmode="numeric" autocomplete="off" aria-label="Another time to publish this drawing as">
+          <button class="action good" id="rematch"><span id="other"></span> <kbd>M</kbd></button>
+        </span>
+        <button class="action muted" id="skip">skip</button>
+        <button class="action good" id="restore">put back</button>
+        <a class="link" id="see" target="_blank" rel="noopener">see on the clock</a>
+        <button class="action bad" id="unpublish" title="Remove from the clock and return to review">remove</button>
+      </div>
+    </section>
+  </main>
+  <div id="empty" class="empty"><span id="reason">loading...</span><button class="blue link" id="nextView" hidden></button></div>
+  <footer class="row apart foot small">
+    <div class="row"><span class="dot" id="legend"></span><span id="message" role="status">new since last visit</span><button class="link blue" id="undo" hidden>undo (z)</button></div>
+    <span class="keys muted">← → move · space replay · f favorite<span id="decisionKeys"> · a approve · r reject · m other minute</span></span>
+    <span class="row"><button class="link muted" id="signout" hidden>sign out</button><button class="link muted" id="refresh">refresh</button></span>
+  </footer>
+  <script type="module" src="focus.js"></script>
+</body>
+</html>

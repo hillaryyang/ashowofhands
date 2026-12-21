@@ -14,17 +14,25 @@ html, html body:has(#clock) {
   font: 16px/1.45 "Courier Prime", "Courier New", monospace;
 }
 
-#clock, #clock *, #info, #info *, #intro, #intro * {
+#clock, #clock *, #intro, #intro * {
   box-sizing: border-box;
   font-family: inherit;
   margin-block: 0;
 }
 
 #clock [hidden] { display: none; }
-/* Reloading mid-sketch: nothing shows until the drawing screen is back (a moment later),
-   so the clock never flashes in between. It shows anyway after two seconds, just in case. */
-html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
-@keyframes reveal { to { visibility: visible; } }
+/* Only reveal a screen once its clock, dialog or sketchpad is ready. */
+#clock.starting :is(#links, #browse),
+#clock.starting #stage > :not(#loading) { display: none; }
+#clock.starting #loading {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  visibility: hidden;
+  animation: show-loading 0s .25s forwards;
+}
+@keyframes show-loading { to { visibility: visible; } }
 
 #clock {
   min-height: 100svh;
@@ -34,7 +42,7 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
   padding: max(12px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom));
 }
 
-#clock button, #info button, #info a, #intro button {
+#clock button, #links a, .submissionLinks a, #intro button, #intro a {
   padding: 0;
   border: 0;
   background: transparent;
@@ -50,7 +58,7 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
   -webkit-tap-highlight-color: transparent; /* no gray flash behind a tapped button */
 }
 
-#clock button, #info button {
+#clock button {
   min-height: 44px;
   padding-inline: 6px;
 }
@@ -58,11 +66,11 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
 #clock button:disabled { opacity: .36; cursor: default; }
 /* Only where there is a real hover: on a phone the color would stick after a tap. */
 @media (hover: hover) {
-  #clock button:enabled:hover, #info button:hover, #info a:hover { color: #1e43b1; }
+  #clock button:enabled:hover, #links a:hover, #intro a:hover { color: #1e43b1; }
 }
 /* Keyboard focus shows as a heavier underline, never a box. */
-#clock :focus-visible, #info :focus-visible { outline: none; }
-#clock button:focus-visible, #info button:focus-visible, #info a:focus-visible, #info summary:focus-visible {
+#clock :focus-visible { outline: none; }
+#clock button:focus-visible, #links a:focus-visible, .submissionLinks a:focus-visible {
   text-decoration: underline;
   text-decoration-thickness: 2px;
 }
@@ -75,14 +83,20 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
 #clock .quiet { transition: opacity .4s ease; }
 #clock.idle .quiet { opacity: 0; pointer-events: none; }
 #clock .quiet:focus-visible, #clock .quiet:has(:focus-visible) { opacity: 1; pointer-events: auto; }
-#clock :is(#drawRandom, #redraw, #cancel, #about) {
+#clock #links {
   grid-area: 1 / 1;
   align-self: start;
+  justify-self: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
   font-size: 15px;
   margin-inline: clamp(4px,2.2vw,32px);
 }
-#clock :is(#drawRandom, #redraw, #cancel) { justify-self: start; }
-#clock #about { justify-self: end; }
+#links :is(#drawRandom, #redraw, #cancel) { grid-area: 1 / 1; justify-self: start; }
+#links #about { grid-area: 1 / 3; justify-self: end; }
+#clock #links a { grid-area: 1 / 2; display: inline-flex; min-height: 44px; align-items: center; padding-inline: 6px; }
+#clock.drawing #links a, #clock:has(#seeGallery:not([hidden])) #links a { display: none; }
 #clock.drawing :is(#drawRandom, #redraw), #clock:has(#redraw:not([hidden])) #drawRandom { display: none; }
 
 #stage {
@@ -96,7 +110,7 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
 
 #face {
   display: block;
-  width: min(86vw, 66svh, calc(100svh - 298px), 630px);
+  width: min(80vw, 60svh, calc(100svh - 330px), 570px);
   min-width: 140px;
   height: auto;
   aspect-ratio: 1;
@@ -114,19 +128,19 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
 #seconds { color: #b5b5b5; }
 #clock.empty #caption { margin-top: 0; }
 #clock.empty #shown { font-size: clamp(38px,14vw,min(16svh,118px)); letter-spacing: -.085em; line-height: 1.1; }
-/* The line about the drawing always has room for two rows (a visitor's name, then the
-   date), so the drawing sits in the same place whichever kind is showing. */
+/* Keep room for a single caption beneath the time. */
 #credit {
   --caption: clamp(13px,1.8svh,16px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-height: calc(var(--caption) * 2.9);
+  min-height: calc(var(--caption) * 1.45);
   font-size: var(--caption);
 }
 #origin, #dial { color: #6a6a6a; font-size: clamp(13px,1.8svh,16px); }
-#credit .line { display: flex; justify-content: center; align-items: baseline; }
-#byline { color: #151515; }
+#credit .line { display: flex; justify-content: center; align-items: baseline; max-width: calc(100vw - 20px); }
+#origin:has(.visitorName) { display: flex; min-width: 0; white-space: pre; }
+.visitorName { overflow: hidden; text-overflow: ellipsis; }
 /* On arrival, when nobody drew the real minute and a random drawing is showing instead, a
    small version of the empty-minute invitation says so and offers to draw it. It hangs
    just under the caption without taking any room, so nothing moves when it comes or goes. */
@@ -143,23 +157,31 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
 }
 #clock #drawNow { min-height: 0; padding: 0; color: #2143ab; position: relative; }
 #clock #drawNow::after { content: ""; position: absolute; inset: -10px -12px; } /* finger-sized */
-/* Under your own pending drawing, the same spot offers another minute to draw. */
-#clock #another {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-top: 6px;
-  min-height: 0;
+/* Follow-up actions share a row beneath your submitted drawing. */
+#clock .submissionLinks {
+  display: flex;
+  justify-content: center;
+  gap: clamp(24px, 7vw, 38px);
+  margin-top: 8px;
+}
+#clock .submissionLinks > :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
   padding: 0;
   color: #2143ab;
-  font-size: calc(var(--caption) + 1px);
+  font-size: var(--caption);
   white-space: nowrap;
 }
-#clock #another::after { content: ""; position: absolute; inset: -10px -12px; } /* finger-sized */
+#clock .submissionLinks[hidden],
+#clock .submissionLinks > [hidden] { display: none; }
 #clock.mine #arrival { display: none; }
 /* While your own drawing waits, its status sits on the frame's top-left corner mark. */
 #stamp { display: none; }
+#clock.sending #stamp {
+  visibility: hidden;
+  animation: show-loading 0s .25s forwards;
+}
 #clock.mine:not(.drawing) #stamp {
   display: block;
   position: absolute;
@@ -208,6 +230,11 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
 }
 #browse .actions { display: contents; }
 #browse .separator, #browse .hint { display: none; }
+#browse .hint { opacity: .78; animation: fade-browse-hint 1.2s 4s ease-in-out forwards; }
+@keyframes fade-browse-hint { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  #browse .hint { animation-duration: 0s; }
+}
 /* The arrows are little hand-drawn ones, like the sketches. They are drawn, not typed, so
    they look the same on every phone and computer. Each sits in the exact middle of its
    button, and the words share that middle, so the same rule lines them up at any size. */
@@ -296,7 +323,7 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
 .drawing #paper {
   position: relative;
   display: block;
-  width: min(54vw, calc(100vw - 446px), 66svh, 600px); /* leaves room for the tools column */
+  width: min(52vw, calc(100vw - 446px), 64svh, 580px); /* leaves room for the tools column */
 }
 .drawing #guides, #dial {
   position: absolute;
@@ -349,6 +376,29 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
 /* On desktop the first button makes way for the optional name card. */
 .sendarea { display: grid; }
 .sendarea > * { grid-area: 1 / 1; }
+#clock :is(#save, #send) {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.submitContent { position: relative; display: inline-flex; align-items: center; gap: .6ch; }
+.submitContent::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 .1em;
+  height: 1px;
+  background: currentColor;
+}
+#clock :is(#save, #send):focus-visible .submitContent::after { height: 2px; }
+#clock :is(#save, #send) svg {
+  width: 1.12em;
+  height: .6em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 #clock #save { justify-self: start; align-self: start; }
 #clock.signing #save { visibility: hidden; }
 .signature {
@@ -382,97 +432,13 @@ html.resuming #clock { visibility: hidden; animation: reveal 0s 2s forwards; }
   outline: none;
 }
 #clock .signature input::placeholder { color: #b4b4b4; opacity: 1; }
-/* Hovering "draw" finishes the sentence, on the same line and at the same size. */
-#clock #drawRandom { position: relative; }
-#drawRandom .more { display: none; }
-@media (hover: hover) and (min-width: 700px) {
-  #drawRandom .more {
-    display: flex;
-    align-items: center;
-    position: absolute;
-    left: 100%;
-    top: 0;
-    bottom: 0;
-    padding-left: .6ch;
-    white-space: nowrap;
-    color: #9a9a9a;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity .06s linear;
-  }
-  #drawRandom:enabled:hover .more { opacity: 1; }
-}
-#loading { font-size: 14px; }
-
-dialog#info {
-  color: #171717;
-  background: white;
-  width: min(850px,92vw);
-  max-height: 90svh;
-  margin: auto;
-  border: 1.5px solid #151515;
-  box-shadow: 6px 6px 0 #151515;
-  padding: 14px 42px 36px;
-  font-size: 16.5px;
-}
-#info::backdrop { background: #fffE; }
-/* The close button sits up in the corner, outside the text's margins. */
-#info form { text-align: right; margin: -4px -32px 0 0; }
-#info .close { font-size: 14px; min-height: 28px; color: #6a6a6a; }
-#info p { margin-top: 16px; }
-/* The how-to names the keyboard on a computer and the on-screen arrows on a touch screen. */
-#info .touch, #clock .touch { display: none; }
+#clock .touch { display: none; }
 @media (hover: none) {
-  #info .keys, #clock .keys { display: none; }
-  #info .touch, #clock .touch { display: inline; }
+  #clock .keys { display: none; }
+  #clock .touch { display: inline; }
 }
-#info .example {
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  vertical-align: baseline;
-}
-#info .example:disabled { color: inherit; text-decoration: none; cursor: default; }
-/* Keeps a comma or period on the same line as the word before it. */
-#info .nb { white-space: nowrap; }
-#info .oddword {
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  vertical-align: baseline;
-  text-decoration-style: dotted;
-}
-#info .oddword:hover, #info .oddword[aria-expanded="true"] { color: inherit; text-decoration-style: solid; }
-#peek {
-  position: absolute;
-  z-index: 2;
-  margin: 0;
-  width: 168px;
-  padding: 10px 10px 8px;
-  background: white;
-  border: 1.5px solid #151515;
-  box-shadow: 4px 4px 0 #151515;
-  text-align: center;
-  pointer-events: none;
-}
-#peek[hidden] { display: none; }
-#peek .faces { display: grid; grid-template-columns: repeat(var(--columns, 1), 1fr); gap: 4px; }
-#peek canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; }
-#peek.many { width: min(312px, calc(100vw - 64px)); }
-#peek .where { margin-top: 4px; font-size: 12px; color: #6a6a6a; }
-#info details { margin-top: 18px; font-size: 15px; }
-#info details + details { margin-top: 12px; }
-/* A folding section is marked with a typed + (closed) or − (open); its text lines up
-   under the heading's words. */
-#info details p { margin-top: 8px; padding-left: 2ch; }
-#info summary { -webkit-tap-highlight-color: transparent; cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 1ch; }
-#info summary::-webkit-details-marker { display: none; }
-#info summary::before { content: "+"; flex: none; width: 1ch; text-align: center; color: #6a6a6a; }
-#info details[open] summary::before { content: "−"; }
-#info .source { font-size: 14px; color: #606060; }
 
 @media (max-width: 460px) {
-  #clock :is(#drawRandom, #redraw, #cancel, #about) { margin-inline: 6px; }
   /* The invitation on an empty minute: two lines, close together, in bigger type. The
      button keeps a finger-sized tap area without pushing the lines apart. */
   .invitation { flex-direction: column; font-size: 21px; line-height: 1.35; }
@@ -483,7 +449,7 @@ dialog#info {
 @media (max-height: 490.98px) and (min-width: 520px) {
   #clock { grid-template-columns: 50% 50%; grid-template-rows: auto 1fr auto; }
   #clock #stage { display: contents; }
-  #clock :is(#drawRandom, #redraw, #cancel, #about) { grid-column: 2; }
+  #clock #links { grid-column: 2; }
   #clock #face { grid-area: 1/1/4/2; width: min(44vw,86svh); }
   /* The pending frame wraps the canvas, so it owns the left grid column. */
   #clock.mine:not(.drawing) #paper {
@@ -494,10 +460,11 @@ dialog#info {
   #clock.mine:not(.drawing) #face { width: 100%; }
   #clock.mine:not(.drawing) #stamp { white-space: normal; }
   #arrival { white-space: normal; width: 45vw; }
+  #clock #origin { max-width: 45vw; }
   #clock #caption { grid-area: 2/2; margin: 0; }
   #clock.empty #caption { grid-area: 2/1/3/3; }
   #clock #browse { grid-area: 3/2; font-size: 15px; }
-  #clock.drawing #paper { grid-area: 1/1/4/2; width: min(44vw,86svh); }
+  #clock.drawing #paper { grid-area: 1/1/4/2; width: min(42vw,82svh); }
   #clock #tools { grid-area: 2/2; gap: 8px; max-width: 100%; }
 }
 
@@ -506,7 +473,7 @@ dialog#info {
      there's something drawn, the name fields and the send button. */
   #clock.drawing { grid-template-rows: 44px 1fr; }
   #clock.drawing #stage { flex-direction: column; gap: 6px; text-align: center; }
-  .drawing #paper { width: clamp(150px, calc(100svh - 268px), calc(100vw - 20px)); }
+  .drawing #paper { width: clamp(140px, calc(100svh - 286px), calc(100vw - 40px)); }
   #tools { display: contents; }
   .prompt { order: -1; }
   .buttons, .feedback { width: min(358px, 92vw); }
@@ -517,11 +484,11 @@ dialog#info {
   #clock:not(.drawing) #browse { align-self: start; margin-top: 30px; }
   /* The middle block keeps the height of a drawing and its caption even on a minute
      nobody drew, so the arrows under it never move. */
-  #clock { --face: min(86vw, calc(100svh - 362px)); }
+  #clock { --face: min(78vw, calc(100svh - 400px)); }
   #face { width: var(--face); }
   #clock:not(.drawing) #stage { min-height: calc(var(--face) + 100.4px); }
   /* Bigger words on a phone, at fixed sizes so that block's height never changes. */
-  #clock :is(#drawRandom, #redraw, #cancel, #about) { font-size: 17px; }
+  #clock #links { font-size: 17px; margin-inline: 6px; }
   #caption { margin-top: 18px; }
   #shown { font-size: 30px; }
   #credit { --caption: 16px; }
@@ -547,34 +514,38 @@ dialog#info {
     box-shadow: none;
   }
   .signature .field {
-    align-items: baseline;
+    align-items: center;
     width: min(100%, 299px);
     gap: 10px;
     padding: 0;
     border: 0;
   }
-  .signature label { display: block; flex: none; font-size: 17px; white-space: nowrap; }
+  .signature label { display: block; flex: none; font-size: 16px; line-height: 20px; white-space: nowrap; }
   #clock .signature input {
     height: 44px;
-    /* Text sits low in the 44px tap area, so the underline is close but clears the cursor. */
-    padding-top: 17px;
+    padding: 12px 0;
     font-size: 16px;
-    border-bottom: 1px solid #818181;
+    line-height: 20px;
+    /* Keep the line by the text while leaving the full field easy to tap. */
+    background: linear-gradient(#818181, #818181) left calc(50% + 11px) / 100% 1px no-repeat;
   }
-  #clock .signature input:focus { border-color: #151515; }
+  #clock .signature input:focus { background-image: linear-gradient(#151515, #151515); }
   #clock .signature input::placeholder { color: #696969; }
   #clock #send { align-self: center; margin: 0; min-height: 44px; font-size: 18px; }
 }
-/* On short phones the prompt fits between back and about, freeing a row for the byline. */
+/* Give the time its own row below the navigation on short phones. */
 @media (max-height: calc(100vw + 310px)) and (max-width: 519.98px),
        (max-height: calc(100vw + 310px)) and (min-height: 491px) and (max-width: 759.98px) {
-  #clock.drawing { grid-template-rows: 44px auto auto auto; align-content: center; row-gap: 4px; }
+  #clock.drawing { grid-template-rows: 44px auto auto auto auto; align-content: start; row-gap: 4px; }
   #clock.drawing #stage { display: contents; }
-  #clock.drawing .prompt { grid-area: 1 / 1; }
+  #clock.drawing .prompt { grid-area: 2 / 1; }
   #clock.drawing #target { font-size: clamp(18px, 5.6vw, 22px); }
-  #clock.drawing #paper { grid-area: 2 / 1; }
-  #clock.drawing .buttons { grid-area: 3 / 1; }
-  #clock.drawing .feedback { grid-area: 4 / 1; }
+  #clock.drawing #paper {
+    grid-area: 3 / 1;
+    width: clamp(140px, calc(100svh - 298px), calc(100vw - 40px));
+  }
+  #clock.drawing .buttons { grid-area: 4 / 1; }
+  #clock.drawing .feedback { grid-area: 5 / 1; }
   #clock .noteroom { margin-bottom: 2px; }
   #clock .signature { gap: 4px; }
 }
@@ -584,8 +555,7 @@ dialog#info {
   .signature .field { gap: 5px; }
   .signature label { font-size: 15px; }
 }
-/* The longest visitor caption ("visitor drawing, september 30, 2026") stays on one line
-   on the narrowest phones. */
+/* Keep the name and date on one line on the narrowest phones. */
 @media (max-width: 359.98px) {
   #clock #origin { font-size: 14px; white-space: nowrap; }
 }
@@ -593,14 +563,6 @@ dialog#info {
   /* iPhones zoom the page when a field's text is under 16px. */
   #clock .signature input { font-size: 16px; }
 }
-@media (max-width: 600px) {
-  /* The about box uses nearly the whole phone screen, with slimmer margins so lines
-     aren't cramped, and its close button stays in reach while you scroll. */
-  dialog#info { width: calc(100vw - 20px); max-width: none; max-height: calc(100svh - 24px); padding: 0 20px 24px; font-size: 16px; }
-  #info form { position: sticky; top: 0; z-index: 3; /* above an open popup */ margin: 0 -12px 0 0; padding-top: 6px; background: white; }
-  #info form + p { margin-top: 14px; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   #clock .quiet { transition: none; }
 }
@@ -622,6 +584,7 @@ body:has(#intro[open]) {
 #clock:has(+ #intro[open]) #stage { display: flex; min-height: 0; }
 #clock:has(+ #intro[open]) #face { width: var(--intro-face); min-width: 0; }
 #intro {
+  container-type: inline-size;
   width: var(--intro-width);
   max-width: none;
   max-height: calc(100svh - 36px);
@@ -638,16 +601,28 @@ body:has(#intro[open]) {
 #intro::backdrop { background: transparent; }
 #introTitle { font-size: 22px; line-height: 1.2; letter-spacing: -.04em; outline: none; }
 #intro p { margin-top: 16px; }
+#introBrowse { white-space: nowrap; }
 #intro button { min-height: 44px; }
+#intro #introClose {
+  width: 44px;
+  min-height: 44px;
+  font: 24px/1 Arial, sans-serif;
+  text-decoration: none;
+}
 #intro #introClose {
   position: absolute;
   right: 2px;
   top: 2px;
-  width: 44px;
-  font: 24px/1 Arial, sans-serif;
-  text-decoration: none;
 }
-#intro .introActions { display: flex; justify-content: space-between; flex-wrap: wrap; margin-top: 8px; }
+#intro .introActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: clamp(13px, 5.15cqi, 16px);
+  white-space: nowrap;
+}
 #intro #introDraw { color: #2143ab; }
 #intro button:hover { text-decoration-thickness: 2px; }
 @media (max-width: 759.98px) and (min-height: 491px), (max-width: 519.98px) {
@@ -671,7 +646,6 @@ body:has(#intro[open]) {
     padding: 24px clamp(14px, 5vw, 26px) 10px;
   }
   #intro p { margin-top: 14px; }
-  .introActions { font-size: clamp(14px, 4.3vw, 16px); }
 }
 @media (max-width: 519.98px) and (max-height: 650px), (max-width: 389.98px) {
   #intro { padding: 18px 14px 6px; font-size: 15px; line-height: 1.3; }
