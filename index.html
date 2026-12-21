@@ -13,7 +13,7 @@
 <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=2">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preload" href="./courier.ttf" as="font" type="font/ttf" crossorigin>
-<link rel="stylesheet" href="./clock.css?v=layout34">
+<link rel="stylesheet" href="./clock.css?v=layout36">
 <link rel="stylesheet" href="./about.css">
 <main id="clock" class="starting">
   <nav id="links" class="quiet" aria-label="Clock navigation">
@@ -93,16 +93,17 @@
   <h1 id="introTitle" tabindex="-1" autofocus>a show of hands</h1>
   <button id="introClose" aria-label="Close introduction">×</button>
   <p id="introGoal">i'm trying to make a working clock with a different drawing for every minute!</p>
-  <p id="introSource">of the 120,536 clock sketches in google’s quick, draw! dataset, i only found matches for 276 of the 720 minutes<span id="introProgress">.</span> <span id="introBrowse">(<a id="introGallery" href="./gallery.html">see the gallery</a>)</span></p>
+  <p id="introSource">of the 120,536 clock sketches in Google’s Quick, Draw! dataset, i only found matches for 276 of the 720 minutes<span id="introProgress">.</span></p>
   <p id="introInvite">
     <span id="introInvitation">
-      <span id="introCommission">i'd love to commission you to draw a missing minute! :)</span>
+      <span id="introCommission">i'd love to commission you to draw a missing minute :)</span>
       <span id="introPick" hidden>we're still missing <span id="introMissing">some minutes</span> (including this one, which is why the clock's wrong right now), so i'd love to commission you to draw our missing <span id="introTime"></span>&nbsp;:)</span>
     </span>
     <span id="introComplete" hidden>all 720 minutes are filled!</span>
   </p>
   <div class="introActions">
     <button id="introView">see the clock</button>
+    <a id="introGallery" href="./gallery.html">gallery</a>
     <button id="introDraw">draw a minute</button>
   </div>
 </dialog>
