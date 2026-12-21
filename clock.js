@@ -535,10 +535,11 @@ get("cancel").onclick=()=>{
   const original = linkedMinute()
   const fromGrid = new URLSearchParams(location.search).get("from") === "missing" &&
     original !== null && cycle(original) === cycle(savedMinute)
-  const grid = new URL("./gallery.html?view=missing&hour=" + Math.floor(cycle(savedMinute) / 60), location.href)
+  const grid = new URL("./gallery?view=missing&hour=" + Math.floor(cycle(savedMinute) / 60), location.href)
   // Return to the actual grid entry, including its filter and scroll position.
   // Direct links opened in a fresh tab still need the explicit destination.
-  if (fromGrid && document.referrer === grid.href && history.length > 1) {
+  // Links copied before the address was shortened still end in .html.
+  if (fromGrid && document.referrer.replace("/gallery.html?", "/gallery?") === grid.href && history.length > 1) {
     history.back()
     return
   }
@@ -888,7 +889,7 @@ async function load() {
           item = choices.find(entry => drawingId(entry) === id)
           if (item) { minute = Number(key); break }
         }
-        if (!item) return location.replace("./gallery.html#" + id)
+        if (!item) return location.replace("./gallery#" + id)
       }
       if (item) {
         linkedDrawing = {minute, item}
