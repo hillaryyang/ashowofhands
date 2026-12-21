@@ -735,7 +735,8 @@ setInterval(tick,500)
 
 // Remember the introduction after dismissal. Direct links and restored sketches
 // go straight to their destination and leave the intro for a regular visit.
-const introKey = "everyone:introSeen"
+// The key changed once, with the gallery update, so earlier visitors see the new card one time.
+const introKey = "everyone:introSeen:gallery"
 // Offer the real minute when it's free. Keep the copy steady while someone is reading it.
 let introMissing = null
 function writeIntro() {
