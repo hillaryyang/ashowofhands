@@ -125,8 +125,9 @@ function setGuide(level) {
 }
 get("hint").onclick = () => setGuide((Number(get("paper").dataset.guide)+1)%3)
 
-// Minutes nobody in Google's data drew can show approved visitor drawings, loaded an hour
-// at a time. When a minute has several, each visit to it picks one at random.
+// Approved visitor drawings, loaded an hour at a time. They fill the minutes nobody in
+// Google's data drew and take the place of Google's drawing where there is one. When a
+// minute has several, each visit to it picks one at random.
 const approved = {}
 const pendingHours = {}
 function loadHour(hour) {
@@ -158,13 +159,18 @@ function settlePending(hour, minutes) {
   if (settled) render()
 }
 let shownItem
+// How many approved visitor drawings each minute has, from the public index: {"221": 2, …}.
+let visitorCount = {}
+// A visitor's drawing shows in place of Google's for the same minute.
 function itemFor(minute) {
   const m = cycle(minute)
-  if (collection[m]) return collection[m]
+  const kept = collection[m]
+  if (kept?.mine) return kept
   const hour = Math.floor(m / 60)
-  if (!approved[hour]) loadHour(hour).catch(() => {})
+  // A minute Google covers only needs its hour's visitor drawings when the index lists one.
+  if (!approved[hour] && (!kept || visitorCount[m])) loadHour(hour).catch(() => {})
   const choices = approved[hour]?.[m]
-  return choices?.length ? choices[Math.floor(Math.random() * choices.length)] : undefined
+  return choices?.length ? choices[Math.floor(Math.random() * choices.length)] : kept
 }
 
 const steady = new WeakMap()
@@ -796,7 +802,7 @@ window.addEventListener("hashchange",openDrawLink)
 
 // Find which minutes have approved visitor drawings, then fetch just those hours.
 async function loadApproved() {
-  const index = await approvedIndex()
+  const index = visitorCount = await approvedIndex()
   const hours = new Set(Object.keys(index).filter(minute => index[minute] > 0).map(minute => Math.floor(minute/60)))
   await Promise.all([...hours].map(hour => loadHour(hour)))
 }
