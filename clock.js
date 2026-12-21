@@ -9,6 +9,8 @@ const info = get("info")
 const intro = get("intro")
 const regions = new Intl.DisplayNames(["en"], { type: "region" })
 const dateFormat = new Intl.DateTimeFormat("en", {month:"long",year:"numeric", timeZone:"UTC"})
+// Visitor drawings are recent, so they say the day too, as it was where you are.
+const dayFormat = new Intl.DateTimeFormat("en", {month:"long",day:"numeric",year:"numeric"})
 const localMinute = () => {
   const now = new Date()
   return now.getHours()*60+now.getMinutes()
@@ -254,7 +256,7 @@ function render() {
     get("stamp").textContent = mineLabel(item)
   } else if (item.visitor) {
     get("byline").textContent = signed
-    get("origin").textContent = "visitor drawing, " + dateFormat.format(new Date(item.date)).toLowerCase()
+    get("origin").textContent = "visitor drawing, " + dayFormat.format(new Date(item.date)).toLowerCase()
   } else {
     const country = item.country ? regions.of(item.country)+", " : ""
     get("origin").textContent = (country + dateFormat.format(new Date(item.date))).toLowerCase()

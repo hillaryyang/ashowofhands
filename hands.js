@@ -103,10 +103,22 @@ function findHands(lines, face, origin = ORIGIN) {
   return {hands, stray, radius}
 }
 
+// The hour is read the way a person reads it. People often leave the hour hand near its
+// number instead of moving it along with the minutes, so a hand that lags behind where it
+// belongs counts for less than one that has run ahead: a hand just past the 10 with the
+// minute hand on 54 is 10:54, not 9:54.
+const lag = .5
 const read = (minuteHand, hourHand) => {
   const minutes = Math.round(minuteHand.angle/6)%60
-  const hours = ((Math.round((hourHand.angle-minutes*.5)/30)%12)+12)%12
-  return {minute:hours*60+minutes, slip:difference(hourHand.angle, hours*30+minutes*.5)}
+  const lead = minutes*.5
+  let best
+  for (let hours = 0; hours < 12; hours++) {
+    // Degrees past the hour's number, from -180 to 180.
+    const past = ((hourHand.angle-hours*30+180)%360+360)%360-180
+    const slip = past > lead ? past-lead : past >= 0 ? (lead-past)*lag : lead*lag-past
+    if (!best || slip < best.slip) best = {hours, slip}
+  }
+  return {minute:best.hours*60+minutes, slip:best.slip}
 }
 
 // Returns {minute, matches} when the sketch can be read, or {unread: "face" | "hands"} when

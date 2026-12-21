@@ -584,6 +584,11 @@ dialog#info {
   .signature .field { gap: 5px; }
   .signature label { font-size: 15px; }
 }
+/* The longest visitor caption ("visitor drawing, september 30, 2026") stays on one line
+   on the narrowest phones. */
+@media (max-width: 359.98px) {
+  #clock #origin { font-size: 14px; white-space: nowrap; }
+}
 @media (hover: none) {
   /* iPhones zoom the page when a field's text is under 16px. */
   #clock .signature input { font-size: 16px; }
