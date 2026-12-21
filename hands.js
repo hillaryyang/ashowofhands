@@ -69,6 +69,15 @@ function straightRun(arm) {
   return {length:best.length, angle:angleOf({x:0,y:0},{x,y}), from:hub}
 }
 
+// How far a stroke strays to the side of its own long axis, as a share of its length.
+// A line stays near 0 however often it is retraced; a numeral or a loop doesn't.
+function spread(line) {
+  const farthest = from => line.reduce((best,p) => distance(p,from) > distance(best,from) ? p : best, from)
+  const a = farthest(line[0]), b = farthest(a), length = distance(a,b)
+  if (!length) return 1
+  return Math.max(...line.map(p => Math.abs((p.x-a.x)*(b.y-a.y) - (p.y-a.y)*(b.x-a.x))/length))/length
+}
+
 function findHands(lines, face, origin = ORIGIN) {
   const {center,radius} = face
   const arms = []
@@ -88,10 +97,11 @@ function findHands(lines, face, origin = ORIGIN) {
     })
     if (best) { arms.push(...best.pair); continue }
     // A long straight line that reaches into the face without starting at its center
-    // looks like a hand in the wrong place.
+    // looks like a hand in the wrong place, even when it was gone over a few times. A
+    // numeral or a squiggle spreads out to the side instead, and is left alone.
     const run = straightRun(line)
     const reach = Math.min(...line.map(p => distance(p,center)))
-    if (run && run.length >= .25*radius && run.length >= .8*distance(line[0],line.at(-1)) && reach < .5*radius) stray = true
+    if (run && run.length >= .25*radius && run.length >= .8*distance(line[0],line.at(-1)) && reach < .5*radius && spread(line) < .25) stray = true
   }
   // Going over a hand twice still makes one hand.
   const hands = []
@@ -143,12 +153,19 @@ export function readHands(strokes, target) {
   })
   const alike = short.length > long.length*.8
   const usual = read(long, short), swapped = read(short, long)
+  // A sketch that fits the time asked for is read in that hour, and its minute hand says
+  // which minute: the one just before, on, or just after.
+  const near = reading => {
+    const base = target - target%60 + reading.minute%60
+    const minute = [base-60, base, base+60].reduce((a,b) => Math.abs(b-target) < Math.abs(a-target) ? b : a)
+    return (minute%720+720)%720
+  }
   // A single line only counts when the time asked for has both hands on top of each
   // other, as at 12:00 or 6:33.
-  if (hands.length < 2) return fits(long, long) ? {minute:usual.minute, matches:true, ...off(long, long)} : {unread:"hands"}
-  if (fits(long, short)) return {minute:usual.minute, matches:true, ...off(long, short)}
+  if (hands.length < 2) return fits(long, long) ? {minute:near(usual), matches:true, ...off(long, long)} : {unread:"hands"}
+  if (fits(long, short)) return {minute:near(usual), matches:true, ...off(long, short)}
   // Hands of nearly the same length can be read either way round.
-  if (alike && fits(short, long)) return {minute:swapped.minute, matches:true, ...off(short, long)}
+  if (alike && fits(short, long)) return {minute:near(swapped), matches:true, ...off(short, long)}
   // Right angles, wrong lengths: the artist gave the hour the long hand.
   if (hands.length > 1 && fits(short, long)) return {minute:usual.minute, matches:false, swapped:true, ...off(short, long)}
   // Otherwise prefer whichever way round makes a real time.
