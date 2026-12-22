@@ -40,6 +40,8 @@ input { width: 100%; min-width: 0; height: 42px; color: #211f1b; }
 #search:focus { outline: none; }
 nav { justify-content: start; gap: 12px; border-bottom: 1px solid #c8c7c2; }
 nav button { padding-inline: 10px; text-decoration: none; color: #65645e; }
+/* The first tab starts exactly where the gray line does. */
+nav button:first-child { padding-left: 0; }
 nav button span { position: relative; display: inline-flex; align-self: stretch; align-items: center; }
 nav [aria-pressed=true] { color: #1e3a98; font-weight: bold; }
 nav [aria-pressed=true] span::after {
