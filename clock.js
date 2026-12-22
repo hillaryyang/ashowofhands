@@ -1,6 +1,6 @@
 import {info, originalCredit, showProgress} from "./about.js"
 import {paint, sketchpad, evenly} from "./ink.js?v=2"
-import {submit, approvedHour, approvedIndex, galleryDrawings, drawingId, setVisitorCredit} from "./queue.js?v=credit6"
+import {submit, approvedHour, approvedIndex, galleryDrawings, drawingId, setVisitorCredit} from "./queue.js?v=credit7"
 import {readHands} from "./hands.js"
 
 const get = id => document.getElementById(id)

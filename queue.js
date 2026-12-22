@@ -4,7 +4,7 @@
 const project = "doodle-clock-hy"
 const key = "AIzaSyCKb3lnQub9WZ_RGgrw4RNYX9PcDzscSdE"
 const database = `projects/${project}/databases/(default)/documents`
-const dailyLimit = 20
+const dailyLimit = 100
 let sentToday = {}
 const visitorDate = new Intl.DateTimeFormat("en-US", {month:"short", day:"numeric", year:"numeric"})
 
